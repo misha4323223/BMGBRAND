@@ -1,5 +1,6 @@
 import { config } from './config';
 import { logError } from "./logger";
+import { firstNameFromCustomerName } from "./lib/person-name";
 import { createHmac } from 'crypto';
 import { tempPublicOrigin } from './public-origin';
 
@@ -577,7 +578,7 @@ export function getOrderReadyForPickupEmailHtml(params: {
 }): string {
   const { id, customerName, pickupPoint } = params;
   const profileUrl = `https://www.booomerangs.ru/profile`;
-  const firstName = customerName?.split(' ')[0] || customerName || 'Покупатель';
+  const firstName = firstNameFromCustomerName(customerName);
   return `
     <!DOCTYPE html>
     <html>
@@ -834,7 +835,7 @@ export function getPreorderStatusEmailHtml(params: {
     cancelled:  { label: 'Отменён', color: '#C62828', icon: '❌', desc: 'К сожалению, предзаказ был отменён. Свяжитесь с нами если у вас есть вопросы.' },
   };
   const s = statusLabels[newStatus] || { label: newStatus, color: '#333', icon: '🔄', desc: 'Статус вашего предзаказа обновлён.' };
-  const firstName = customerName?.split(' ')[0] || customerName || 'Покупатель';
+  const firstName = firstNameFromCustomerName(customerName);
   return `
     <!DOCTYPE html>
     <html>
@@ -901,7 +902,7 @@ export function getPreorderStatusBatchEmailHtml(params: {
   }>;
 }): string {
   const { customerName, entries } = params;
-  const firstName = customerName?.split(' ')[0] || customerName || 'Покупатель';
+  const firstName = firstNameFromCustomerName(customerName);
   const statusLabels: Record<string, { label: string; color: string; icon: string; desc: string }> = {
     production: { label: 'Производство', color: '#1565C0', icon: '🏭', desc: 'Передан в производство.' },
     shipping:   { label: 'Отправка',     color: '#E65100', icon: '📦', desc: 'Укомплектован и готовится к отправке через СДЭК.' },
@@ -1576,7 +1577,7 @@ export function getPostPurchaseEmailHtml(opts: {
 }): string {
   const siteUrl = 'https://www.booomerangs.ru';
   const { customerName, aiText, recommendations, promoCode, discountPercent, validityHours } = opts;
-  const firstName = (customerName || '').split(' ')[0] || '';
+  const firstName = firstNameFromCustomerName(customerName, '');
 
   const recsHtml = recommendations.map(rec => {
     const img = rec.imageUrl || rec.thumbnailUrl || '';

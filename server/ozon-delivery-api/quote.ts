@@ -23,9 +23,12 @@ import {
 
 export const OZON_DELIVERY_ORDER_CHECKOUT_PATH = "/v1/order/checkout";
 
-/** Средняя посылка: 500 г на товар, но не меньше 500 г на посылку. */
-export const OZON_QUOTE_ITEM_WEIGHT_G = 500;
-export const OZON_QUOTE_MIN_WEIGHT_G = 500;
+/**
+ * Вес посылки в граммах: фиксированный 1 кг на отправление, независимо от
+ * количества позиций (решение владельца, 11.11.2026). Это же значение уходит
+ * и в расчёт доставки, и в создание отправления в Ozon.
+ */
+export const OZON_QUOTE_DEFAULT_WEIGHT_G = 1000;
 export const OZON_QUOTE_DEFAULT_BOX = {
   lengthMm: 300,
   widthMm: 250,
@@ -106,26 +109,16 @@ export function normalizeOzonPhone(input: string): string | null {
 }
 
 export function buildOzonQuoteDimensions(
-  itemCount = 1,
+  _itemCount = 1,
   overrides: Partial<OzonQuoteDimensions> = {},
 ): OzonQuoteDimensions {
-  const count = Math.max(
-    1,
-    Math.min(
-      OZON_QUOTE_MAX_ITEM_COUNT,
-      Math.floor(Number.isFinite(itemCount) ? itemCount : 1),
-    ),
-  );
   const pick = (value: unknown, fallback: number): number => {
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
   };
 
   return {
-    weightGrams: pick(
-      overrides.weightGrams,
-      Math.max(OZON_QUOTE_MIN_WEIGHT_G, count * OZON_QUOTE_ITEM_WEIGHT_G),
-    ),
+    weightGrams: pick(overrides.weightGrams, OZON_QUOTE_DEFAULT_WEIGHT_G),
     lengthMm: pick(overrides.lengthMm, OZON_QUOTE_DEFAULT_BOX.lengthMm),
     widthMm: pick(overrides.widthMm, OZON_QUOTE_DEFAULT_BOX.widthMm),
     heightMm: pick(overrides.heightMm, OZON_QUOTE_DEFAULT_BOX.heightMm),

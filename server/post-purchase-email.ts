@@ -2,6 +2,7 @@ import { storage } from './storage';
 import { logError, logWarn } from "./logger";
 import { sendEmail, getPostPurchaseEmailHtml } from './email';
 import { getRecommendations } from './recommendations';
+import { firstNameFromCustomerName } from './lib/person-name';
 
 interface PPEmailQueueItem {
   orderId: number;
@@ -103,7 +104,7 @@ async function generateAiText(customerName: string, productNames: string[]): Pro
     if (!apiKey && !proxyUrl) return '';
 
     const groqBase = proxyUrl ? proxyUrl.replace(/\/$/, '') : 'https://api.groq.com';
-    const firstName = (customerName || '').split(' ')[0] || '';
+    const firstName = firstNameFromCustomerName(customerName, '');
     const bought = productNames.length > 0 ? productNames.join(', ') : 'товары BOOOMERANGS';
 
     const prompt = `Ты — копирайтер бренда BOOOMERANGS (российский уличный стиль, streetwear).

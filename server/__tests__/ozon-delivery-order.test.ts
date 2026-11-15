@@ -211,7 +211,7 @@ describe("OzonDeliveryOrderService", () => {
       declaredValueKopeks: 350000,
       itemCount: 3,
       dimensions: {
-        weightGrams: 1500,
+        weightGrams: 1000,
         lengthMm: 300,
         widthMm: 250,
         heightMm: 50,
@@ -238,7 +238,7 @@ describe("OzonDeliveryOrderService", () => {
           description: "Смартфон и чехол",
           declared_value: { amount: "3500.00", currency_code: "RUB" },
           dimensions: {
-            weight_g: 1500,
+            weight_g: 1000,
             length_mm: 300,
             width_mm: 250,
             height_mm: 50,

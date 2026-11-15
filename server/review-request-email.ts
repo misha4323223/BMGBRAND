@@ -2,6 +2,7 @@ import { storage } from './storage';
 import { logError } from "./logger";
 import { sendEmail } from './email';
 import { groqCompleteStream } from './groq-utils';
+import { firstNameFromCustomerName } from './lib/person-name';
 
 // Ручная рассылка «оставьте отзыв» покупателям, получившим заказ.
 // Автозапуск сознательно НЕ делаем (по команде владельца) — только кнопка в админке.
@@ -303,7 +304,7 @@ export function getReviewRequestEmailHtml(params: {
   message?: ReviewRequestMessage;
 }): string {
   const reviewMessage = normalizeReviewRequestMessage(params.message);
-  const firstName = params.customerName?.split(' ')[0] || 'Покупатель';
+  const firstName = firstNameFromCustomerName(params.customerName);
 
   const itemsHtml = params.items
     .map(
