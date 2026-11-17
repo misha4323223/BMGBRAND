@@ -38,6 +38,7 @@ import { startPreorderNotifierJob } from "./preorder-notifier";
 import { startPreorderStatusScheduler } from "./preorder-status-scheduler";
 import { startOrderNotifyWatcher } from "./order-notify-watcher";
 import { startVkFeedMirror } from "./vk-feed-mirror";
+import { startOzonDeliveryStatusSync } from "./ozon-delivery-sync";
 import { notifyError } from "./error-monitor";
 import { pushRequest, pushError } from "./log-buffer";
 import { isRetryableYdbError } from "./lib/ydb-retry";
@@ -653,6 +654,8 @@ async function seedDefaultLegalDocuments() {
       startPreorderNotifierJob();
       startPreorderStatusScheduler();
       startOrderNotifyWatcher();
+      // Статусы отправлений Ozon: approve, статус заказа, письма (раз в 15 мин).
+      startOzonDeliveryStatusSync();
       // Зеркало VK-фида в Object Storage: ВК скачивает фид оттуда (см. vk-feed-mirror.ts).
       startVkFeedMirror();
       migrateAiKnowledgeDefaults();

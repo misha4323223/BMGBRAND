@@ -47,6 +47,9 @@ export interface OzonHttpResult {
   headers: Headers;
   data: any;
   text: string;
+  /** Тело как есть — нужно для PDF-этикетки, которую нельзя читать как текст. */
+  bytes?: Buffer;
+  contentType?: string;
   finalUrl: string;
   traceId?: string;
   networkError?: string;
@@ -265,12 +268,13 @@ export class OzonHttpClient {
     url: string,
     body: unknown,
     headers: Record<string, string> = {},
+    options: { binary?: boolean } = {},
   ): Promise<OzonHttpResult> {
     const payload = JSON.stringify(body);
     let last: OzonHttpResult | null = null;
 
     for (let attempt = 0; attempt < this.attempts; attempt++) {
-      const result = await this.postWithRedirects(url, payload, headers);
+      const result = await this.postWithRedirects(url, payload, headers, options);
       last = result;
 
       const outsideOzon = !!result.redirectError?.includes("не-Ozon");
@@ -358,6 +362,7 @@ export class OzonHttpClient {
     startUrl: string,
     payload: string,
     baseHeaders: Record<string, string>,
+    options: { binary?: boolean } = {},
   ): Promise<OzonHttpResult> {
     let url = startUrl;
     const headers = { ...baseHeaders };
@@ -457,13 +462,31 @@ export class OzonHttpClient {
         continue;
       }
 
-      const text = await response.text().catch(() => "");
+      let text = "";
+      let bytes: Buffer | undefined;
+      let data: any = null;
+
+      if (options.binary) {
+        // Этикетка приходит PDF-ом: читаем байты, а текст оставляем только
+        // для разбора JSON-ошибок (Ozon отвечает ими и на label-запрос).
+        const raw = await response.arrayBuffer().catch(() => new ArrayBuffer(0));
+        bytes = Buffer.from(raw);
+        text = bytes.toString("utf8");
+        const contentType = response.headers.get("content-type") || "";
+        if (/json/i.test(contentType)) data = parseResponseBody(text);
+      } else {
+        text = await response.text().catch(() => "");
+        data = parseResponseBody(text);
+      }
+
       const result: OzonHttpResult = {
         status: response.status,
         ok: response.ok,
         headers: response.headers,
-        data: parseResponseBody(text),
+        data,
         text,
+        bytes,
+        contentType: response.headers.get("content-type") || undefined,
         finalUrl: url,
         traceId: response.headers.get("x-o3-trace-id") || undefined,
         redirectCount: redirects.length,

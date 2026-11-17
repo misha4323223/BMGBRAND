@@ -33,6 +33,12 @@ import {
   type OzonOrderCreateRequest,
   type OzonOrderCreateResult,
 } from "./order";
+import {
+  OzonDeliveryPostingService,
+  type OzonPostingApproveResult,
+  type OzonPostingLabelResult,
+  type OzonPostingTracking,
+} from "./posting";
 
 export { OZON_DELIVERY_POINT_LIST_PATH } from "./points";
 export const OZON_DELIVERY_CHECK_CLIENT_PATH = "/v1/delivery/check-client";
@@ -41,6 +47,11 @@ export type {
   OzonOrderCreateRequest,
   OzonOrderCreateResult,
 } from "./order";
+export type {
+  OzonPostingHistoryEntry,
+  OzonPostingInfo,
+  OzonPostingTracking,
+} from "./posting";
 
 export interface OzonDeliveryClientCheckResult {
   success: boolean;
@@ -94,6 +105,7 @@ export class OzonDeliveryApiService {
   private readonly points: OzonDeliveryPointsService;
   private readonly quote: OzonDeliveryQuoteService;
   private readonly order: OzonDeliveryOrderService;
+  private readonly posting: OzonDeliveryPostingService;
 
   constructor(deps: {
     token?: OzonTokenProvider;
@@ -101,6 +113,7 @@ export class OzonDeliveryApiService {
     points?: OzonDeliveryPointsService;
     quote?: OzonDeliveryQuoteService;
     order?: OzonDeliveryOrderService;
+    posting?: OzonDeliveryPostingService;
   } = {}) {
     this.token = deps.token ?? ozonDeliveryTokenService;
     this.client =
@@ -119,6 +132,8 @@ export class OzonDeliveryApiService {
         client: this.client,
         quote: this.quote,
       });
+    this.posting =
+      deps.posting ?? new OzonDeliveryPostingService({ client: this.client });
   }
 
   getStatus(): OzonTokenStatus {
@@ -206,6 +221,57 @@ export class OzonDeliveryApiService {
 
   createOrder(request: OzonOrderCreateRequest): Promise<OzonOrderCreateResult> {
     return this.order.create(request);
+  }
+
+  /**
+   * Статус и история отправления: /v1/posting/info + /v1/posting/status-history.
+   * Без настроенных ключей наружу не ходим — возвращаем not_configured.
+   */
+  /** Подтверждение сборки: переводит отправление в ready_for_shipping. */
+  approvePosting(postingNumber: string): Promise<OzonPostingApproveResult> {
+    if (!this.token.getStatus().configured) {
+      return Promise.resolve({
+        success: false,
+        postingNumber: String(postingNumber ?? "").trim(),
+        code: "not_configured",
+        error:
+          "OZON_DELIVERY_API_CLIENT_ID / OZON_DELIVERY_API_CLIENT_SECRET не заданы",
+      });
+    }
+    return this.posting.approve(postingNumber);
+  }
+
+  /** PDF-этикетка отправления (для печати и приёмки в Ozon). */
+  getPostingLabel(postingNumber: string): Promise<OzonPostingLabelResult> {
+    if (!this.token.getStatus().configured) {
+      return Promise.resolve({
+        success: false,
+        postingNumber: String(postingNumber ?? "").trim(),
+        code: "not_configured",
+        error:
+          "OZON_DELIVERY_API_CLIENT_ID / OZON_DELIVERY_API_CLIENT_SECRET не заданы",
+      });
+    }
+    return this.posting.getLabel(postingNumber);
+  }
+
+  getPostingTracking(
+    postingNumber: string,
+    options: { force?: boolean } = {},
+  ): Promise<OzonPostingTracking> {
+    if (!this.token.getStatus().configured) {
+      return Promise.resolve({
+        success: false,
+        postingNumber: String(postingNumber ?? "").trim(),
+        info: null,
+        history: [],
+        fetchedAt: new Date().toISOString(),
+        code: "not_configured",
+        error:
+          "OZON_DELIVERY_API_CLIENT_ID / OZON_DELIVERY_API_CLIENT_SECRET не заданы",
+      });
+    }
+    return this.posting.getTracking(postingNumber, options);
   }
 
   async checkConnection(): Promise<OzonDeliveryConnectionCheck> {

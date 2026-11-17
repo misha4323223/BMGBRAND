@@ -23,6 +23,20 @@ interface TrackingData {
   lastStatus: string | null;
   lastStatusDate: string | null;
   statuses: TrackingStatus[];
+  carrier?: "cdek" | "ozon";
+  postingNumber?: string;
+  ozon?: {
+    status: string;
+    statusLabel: string;
+    statusChangedAt: string | null;
+    deliveryType: string | null;
+    fullAddress: string | null;
+    estimatedDeliveryDays: number | null;
+    deliveryAt: string | null;
+    storageExpiresAt: string | null;
+    fetchedAt: string;
+    cached: boolean;
+  };
 }
 
 export default function TrackOrder() {
@@ -91,13 +105,37 @@ export default function TrackOrder() {
                 <div className="flex items-center gap-2">
                   <Truck className="w-5 h-5 text-primary" />
                   <span className="font-semibold text-foreground" data-testid="text-track-number-display">
-                    СДЭК: {data.trackNumber || trackNumber}
+                    {data.carrier === 'ozon' ? 'Ozon' : 'СДЭК'}: {data.trackNumber || trackNumber}
                   </span>
                 </div>
                 <Badge variant={data.status === 'delivered' ? 'default' : 'secondary'} className={data.status === 'delivered' ? 'bg-green-600' : ''}>
-                  {getOrderStatusLabel(data.status)}
+                  {data.carrier === 'ozon'
+                    ? (data.ozon?.statusLabel || 'Статус уточняется')
+                    : getOrderStatusLabel(data.status)}
                 </Badge>
               </div>
+
+              {data.carrier === 'ozon' && (
+                <div className="space-y-1 text-sm text-muted-foreground" data-testid="ozon-track-details">
+                  {data.ozon?.deliveryAt ? (
+                    <p className="flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      Ожидаемая доставка: {new Date(data.ozon.deliveryAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
+                    </p>
+                  ) : data.ozon?.estimatedDeliveryDays ? (
+                    <p className="flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      Ориентировочно {data.ozon.estimatedDeliveryDays} дн.
+                    </p>
+                  ) : null}
+                  {data.ozon?.fullAddress && (
+                    <p className="flex items-start gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{data.ozon.fullAddress}</span>
+                    </p>
+                  )}
+                </div>
+              )}
 
               {data.status !== 'cancelled' && (
                 <div className="py-3">
@@ -132,15 +170,21 @@ export default function TrackOrder() {
               )}
 
               <div className="mt-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.open(`https://www.cdek.ru/ru/tracking?order_id=${data.trackNumber || trackNumber}`, '_blank')}
-                  data-testid="button-track-on-cdek"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 mr-1" />
-                  Отследить на сайте СДЭК
-                </Button>
+                {data.carrier === 'ozon' ? (
+                  <p className="text-xs text-muted-foreground" data-testid="text-ozon-track-note">
+                    Статус обновляется из Ozon Доставки — заказ также отображается в приложении Ozon.
+                  </p>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => window.open(`https://www.cdek.ru/ru/tracking?order_id=${data.trackNumber || trackNumber}`, '_blank')}
+                    data-testid="button-track-on-cdek"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 mr-1" />
+                    Отследить на сайте СДЭК
+                  </Button>
+                )}
               </div>
             </Card>
 
@@ -148,7 +192,7 @@ export default function TrackOrder() {
               <Card className="p-5">
                 <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-muted-foreground" />
-                  История статусов
+                  {data.carrier === 'ozon' ? 'История статусов Ozon' : 'История статусов'}
                 </h3>
                 <div className="space-y-0">
                   {data.statuses.map((status, idx) => (

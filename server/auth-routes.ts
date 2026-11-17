@@ -12,6 +12,7 @@ import { sendWholesaleRegistrationToBitrix, syncOrderStatusToBitrix } from './bi
 import { notifyWholesaleRegistration, notifyPartnerRegistration, answerCallbackQuery, editMessageText } from './telegram';
 import { vkNotifyWholesaleRegistration, vkNotifyOrderCancelled } from './vk';
 import { cdekService } from './cdek';
+import { ozonDeliveryApi } from './ozon-delivery-api';
 import { paymentService } from './payments';
 
 import { generateInvoicePDF, generateUpdPDF, generateTorg12PDF, formatInvoiceNumber } from './invoice';
@@ -1262,7 +1263,28 @@ router.get('/orders', authMiddleware, async (req: AuthRequest, res: Response) =>
     });
 
     console.log(`[Auth] orders for userId=${req.user.id} email=${req.user.email}: byId=${byUserId.length}, byEmail=${byEmail.length}, total=${orders.length}, ids: ${orders.map(o => o.id).join(', ')}`);
-    res.json({ orders });
+
+    // Номер отправления Ozon живёт в addonData; наверх отдаём отдельным полем,
+    // чтобы кабинет мог показать трекинг без разбора JSON на клиенте.
+    const ordersWithOzon = orders.map((order: any) => {
+      let addon: any = null;
+      try {
+        addon = order.addonData
+          ? typeof order.addonData === 'string'
+            ? JSON.parse(order.addonData)
+            : order.addonData
+          : null;
+      } catch {
+        addon = null;
+      }
+      const ozonPostingNumber =
+        typeof addon?.ozonPostingNumber === 'string' && addon.ozonPostingNumber.trim()
+          ? addon.ozonPostingNumber.trim()
+          : null;
+      return ozonPostingNumber ? { ...order, ozonPostingNumber } : order;
+    });
+
+    res.json({ orders: ordersWithOzon });
   } catch (error) {
     logError('[Auth] Get orders error:', error);
     res.status(500).json({ error: 'Ошибка получения заказов' });
@@ -1707,6 +1729,79 @@ router.post('/orders/:id/refresh-tracking', authMiddleware, async (req: AuthRequ
   }
 });
 
+
+// Ozon Delivery API: статус и история отправления для заказа покупателя.
+// Номер отправления сохраняется в addonData.ozonPostingNumber после оплаты.
+router.post('/orders/:id/ozon-tracking', authMiddleware, async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Не авторизован' });
+    }
+
+    const orderId = Number(req.params.id);
+    if (isNaN(orderId)) {
+      return res.status(400).json({ error: 'Некорректный ID заказа' });
+    }
+
+    const order = await storage.getOrder(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Заказ не найден' });
+    }
+
+    // Заказы ищутся и по userId, и по email (см. GET /orders), поэтому
+    // владельцем считаем совпадение любого из двух признаков.
+    const ownsOrder =
+      order.userId === req.user.id ||
+      (!!req.user.email &&
+        String(order.customerEmail || '').toLowerCase() ===
+          req.user.email.toLowerCase());
+    if (!ownsOrder) {
+      return res.status(403).json({ error: 'Нет доступа к этому заказу' });
+    }
+
+    let addon: any = {};
+    try {
+      addon = order.addonData
+        ? typeof order.addonData === 'string'
+          ? JSON.parse(order.addonData)
+          : order.addonData
+        : {};
+    } catch {
+      addon = {};
+    }
+
+    const postingNumber =
+      typeof addon?.ozonPostingNumber === 'string'
+        ? addon.ozonPostingNumber.trim()
+        : '';
+    if (!postingNumber) {
+      return res.status(400).json({ error: 'Заказ ещё не передан в Ozon' });
+    }
+
+    const refresh = (req.body || {}).refresh === true;
+    const result = await ozonDeliveryApi.getPostingTracking(postingNumber, {
+      force: refresh,
+    });
+
+    if (!result.success) {
+      const status =
+        result.code === 'not_found'
+          ? 404
+          : result.code === 'not_configured'
+            ? 503
+            : 502;
+      return res.status(status).json({
+        error: result.error || 'Не удалось получить статус Ozon',
+        code: result.code,
+      });
+    }
+
+    res.json(result);
+  } catch (error: any) {
+    logError('[Auth] Ozon tracking error:', error.message);
+    res.status(500).json({ error: 'Ошибка получения статуса Ozon' });
+  }
+});
 
 // Update user profile (name, phone)
 router.patch('/profile', authMiddleware, async (req: AuthRequest, res: Response) => {

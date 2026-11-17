@@ -76,6 +76,8 @@ interface Order {
   isWholesale?: boolean;
   paymentId?: string;
   cdekData?: string;
+  /** Номер отправления Ozon Delivery API (addonData.ozonPostingNumber). */
+  ozonPostingNumber?: string | null;
   items: OrderItem[];
 }
 
@@ -484,6 +486,38 @@ export default function Profile() {
     },
     onError: () => {
       toast({ title: "Не удалось обновить статус", description: "Попробуйте через несколько минут", variant: "destructive" });
+    },
+  });
+
+  // Ozon Delivery API: статус и история отправления для заказов, созданных
+  // через новый контур. Сервер сам ходит в Ozon и кэширует ответ на минуту.
+  const ozonTrackingQueryKey = ["/api/auth/orders", selectedOrder?.id, "ozon-tracking"];
+  const {
+    data: ozonTracking,
+    isFetching: ozonTrackingLoading,
+    error: ozonTrackingError,
+  } = useQuery<any>({
+    queryKey: ozonTrackingQueryKey,
+    queryFn: async () => {
+      const res = await apiRequest("POST", `/api/auth/orders/${selectedOrder!.id}/ozon-tracking`);
+      return res.json();
+    },
+    enabled: !!selectedOrder?.ozonPostingNumber,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const refreshOzonTrackingMutation = useMutation({
+    mutationFn: async (orderId: number) => {
+      const res = await apiRequest("POST", `/api/auth/orders/${orderId}/ozon-tracking`, { refresh: true });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(ozonTrackingQueryKey, data);
+      toast({ title: "Статус Ozon обновлён" });
+    },
+    onError: () => {
+      toast({ title: "Не удалось обновить статус Ozon", description: "Попробуйте через минуту", variant: "destructive" });
     },
   });
 
@@ -2057,6 +2091,8 @@ export default function Profile() {
               const trackNumber = cdek?.cdekNumber;
               const hasCdekOrder = !!(cdek?.orderUuid);
               const ydStatus = cdek?.ydStatus as string | undefined;
+              const ozonDelivered = ozonTracking?.info?.status === 'delivered';
+              const ozonHistory: any[] = Array.isArray(ozonTracking?.history) ? ozonTracking.history : [];
               
               const statusSteps = [
                 { key: 'pending', label: 'Оформлен' },
@@ -2243,6 +2279,123 @@ export default function Profile() {
                               )}
                               Обновить
                             </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Ozon Delivery API Tracking */}
+                    {selectedOrder.ozonPostingNumber && (
+                      <div className="bg-muted/30 rounded-md p-3" data-testid={`ozon-tracking-${selectedOrder.id}`}>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Truck className="w-4 h-4 text-primary shrink-0" />
+                            <span className="text-sm text-foreground">Ozon:</span>
+                            <span className="font-mono text-sm font-medium text-foreground" data-testid={`text-ozon-posting-${selectedOrder.id}`}>
+                              {selectedOrder.ozonPostingNumber}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(selectedOrder.ozonPostingNumber!);
+                                toast({ title: "Номер отправления скопирован" });
+                              }}
+                              data-testid={`button-copy-ozon-${selectedOrder.id}`}
+                            >
+                              <Copy className="w-3.5 h-3.5 mr-1" />
+                              Копировать
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={(e) => { e.stopPropagation(); window.open(`/track/${selectedOrder.ozonPostingNumber}`, '_blank'); }}
+                              data-testid={`button-open-ozon-track-${selectedOrder.id}`}
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 mr-1" />
+                              Отслеживание
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="mt-2 flex items-center gap-2 flex-wrap">
+                          <Badge
+                            variant="secondary"
+                            className={ozonDelivered ? "bg-green-600 text-white" : ""}
+                            data-testid={`ozon-status-${selectedOrder.id}`}
+                          >
+                            {ozonTrackingLoading && !ozonTracking
+                              ? 'Загружаем статус…'
+                              : ozonTracking?.info?.statusLabel
+                                || (ozonTrackingError ? 'Статус недоступен' : 'Статус уточняется')}
+                          </Badge>
+                          {ozonTracking?.info?.statusChangedAt && (
+                            <span className="text-[10px] text-muted-foreground">
+                              {new Date(ozonTracking.info.statusChangedAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="ml-auto"
+                            onClick={(e) => { e.stopPropagation(); refreshOzonTrackingMutation.mutate(selectedOrder.id); }}
+                            disabled={refreshOzonTrackingMutation.isPending}
+                            data-testid={`button-refresh-ozon-${selectedOrder.id}`}
+                          >
+                            {refreshOzonTrackingMutation.isPending ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                            ) : (
+                              <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                            )}
+                            Обновить
+                          </Button>
+                        </div>
+
+                        {ozonTracking?.info?.fullAddress && (
+                          <p className="mt-2 text-xs text-muted-foreground flex items-start gap-1.5">
+                            <MapPin className="w-3 h-3 shrink-0 mt-0.5" />
+                            <span>{ozonTracking.info.fullAddress}</span>
+                          </p>
+                        )}
+
+                        {ozonTracking?.info?.deliveryAt && (
+                          <p className="mt-1 text-xs text-muted-foreground flex items-center gap-1.5">
+                            <Calendar className="w-3 h-3" />
+                            Ожидаемая доставка: {new Date(ozonTracking.info.deliveryAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
+                          </p>
+                        )}
+
+                        {ozonHistory.length > 0 && (
+                          <div className="mt-3 border-t pt-3" data-testid={`ozon-history-${selectedOrder.id}`}>
+                            <span className="text-xs font-medium text-foreground flex items-center gap-1.5 mb-2">
+                              <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
+                              История статусов Ozon
+                            </span>
+                            <div className="space-y-0">
+                              {ozonHistory.slice(0, 10).map((entry: any, idx: number) => (
+                                <div key={idx} className="flex gap-2.5 relative" data-testid={`ozon-history-${selectedOrder.id}-${idx}`}>
+                                  <div className="flex flex-col items-center">
+                                    <div className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${idx === 0 ? 'bg-primary' : 'bg-muted-foreground/30'}`} />
+                                    {idx < Math.min(ozonHistory.length, 10) - 1 && (
+                                      <div className="w-px flex-1 bg-muted mt-0.5" />
+                                    )}
+                                  </div>
+                                  <div className="flex-1 min-w-0 pb-2.5">
+                                    <p className={`text-xs leading-tight ${idx === 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+                                      {entry.label}
+                                    </p>
+                                    {entry.changedAt && (
+                                      <span className="text-[10px] text-muted-foreground">
+                                        {new Date(entry.changedAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>

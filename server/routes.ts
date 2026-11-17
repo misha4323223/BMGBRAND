@@ -1708,13 +1708,48 @@ Disallow: /verify-email
 Disallow: /reset-password
 Disallow: /wholesale/profile
 Disallow: /partner/profile
+Disallow: /partner/confirm-signature
 Disallow: /order-success/
 Disallow: /order-failed/
 Disallow: /track/
 Disallow: /gift-cards/success
 Disallow: /gift-cards/failed
 Disallow: /links
-Disallow: /*?
+# Рекламные метки и служебные параметры: закрываем только URL с этими
+# параметрами (в начале строки запроса или после &), а не все query-адреса.
+# Обходными остаются только параметры каталога (category, subcategory,
+# subSubcategory, sale, search) — у них canonical на чистый путь или noindex.
+# Clean-param ниже — только Yandex; Google его игнорирует.
+Disallow: /*?utm_
+Disallow: /*&utm_
+Disallow: /*?yrclid=
+Disallow: /*&yrclid=
+Disallow: /*?yclid=
+Disallow: /*&yclid=
+Disallow: /*?gclid=
+Disallow: /*&gclid=
+Disallow: /*?gbraid=
+Disallow: /*&gbraid=
+Disallow: /*?wbraid=
+Disallow: /*&wbraid=
+Disallow: /*?fbclid=
+Disallow: /*&fbclid=
+Disallow: /*?vkclid=
+Disallow: /*&vkclid=
+Disallow: /*?ref=
+Disallow: /*&ref=
+Disallow: /*?promo=
+Disallow: /*&promo=
+Disallow: /*?ysclid=
+Disallow: /*&ysclid=
+Disallow: /*?yclid2=
+Disallow: /*&yclid2=
+Disallow: /*?mode=
+Disallow: /*&mode=
+Disallow: /*?hint=
+Disallow: /*&hint=
+Disallow: /*?to=
+Disallow: /*&to=
 
 # Yandex: ignore non-significant GET params and merge duplicate-page signals
 # into the canonical (param-free) URL instead of leaving indexed copies.
@@ -11282,7 +11317,50 @@ ${faqSection}
       });
       
       if (!order) {
-        return res.status(404).json({ error: "Заказ с таким трек-номером не найден" });
+        // Ozon Delivery API: номер отправления живёт в addonData.ozonPostingNumber.
+        const ozonOrder = allOrders.find(o => {
+          if (!o.addonData) return false;
+          try {
+            const addon = typeof o.addonData === 'string' ? JSON.parse(o.addonData) : o.addonData;
+            return addon?.ozonPostingNumber === trackNumber;
+          } catch { return false; }
+        });
+        if (!ozonOrder) {
+          return res.status(404).json({ error: "Заказ с таким трек-номером не найден" });
+        }
+
+        const tracking = await ozonDeliveryApi.getPostingTracking(trackNumber);
+        if (!tracking.success || !tracking.info) {
+          const status = tracking.code === "not_found" ? 404 : tracking.code === "not_configured" ? 503 : 502;
+          return res.status(status).json({ error: tracking.error || "Не удалось получить статус Ozon" });
+        }
+
+        return res.json({
+          orderId: ozonOrder.id,
+          carrier: "ozon",
+          status: ozonOrder.status,
+          trackNumber,
+          postingNumber: trackNumber,
+          lastStatus: tracking.info.statusLabel,
+          lastStatusDate: tracking.info.statusChangedAt,
+          statuses: tracking.history.map((entry) => ({
+            code: entry.status,
+            name: entry.label,
+            date: entry.changedAt,
+          })),
+          ozon: {
+            status: tracking.info.status,
+            statusLabel: tracking.info.statusLabel,
+            statusChangedAt: tracking.info.statusChangedAt,
+            deliveryType: tracking.info.deliveryType,
+            fullAddress: tracking.info.fullAddress,
+            estimatedDeliveryDays: tracking.info.estimatedDeliveryDays,
+            deliveryAt: tracking.info.deliveryAt,
+            storageExpiresAt: tracking.info.storageExpiresAt,
+            fetchedAt: tracking.fetchedAt,
+            cached: tracking.cached === true,
+          },
+        });
       }
       
       let cdekInfo: any = {};
@@ -11290,6 +11368,7 @@ ${faqSection}
       
       res.json({
         orderId: order.id,
+        carrier: "cdek",
         status: order.status,
         trackNumber: cdekInfo.cdekNumber || null,
         lastStatus: cdekInfo.lastCdekStatusName || null,

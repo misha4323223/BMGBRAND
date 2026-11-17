@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import * as XLSX from 'xlsx';
 import PushNotificationsPanel from "@/components/admin/PushNotificationsPanel";
+import { OzonDeliveryOrderActions } from "@/components/admin/OzonDeliveryOrderActions";
 import ReviewRequestsPanel from "@/components/admin/ReviewRequestsPanel";
 import ReviewReplyForm from "@/components/admin/ReviewReplyForm";
 import PinToHomepageButton from "@/components/admin/PinToHomepageButton";
@@ -14799,9 +14800,14 @@ export default function Admin() {
                               const point = d.ydPointName || d.pointCode || d.ozonPvzAddress || null;
                               const door = d.doorAddress ? [d.doorAddress.street, d.doorAddress.house, d.doorAddress.flat && `кв. ${d.doorAddress.flat}`, d.doorAddress.entrance && `подъезд ${d.doorAddress.entrance}`, d.doorAddress.floor && `эт. ${d.doorAddress.floor}`].filter(Boolean).join(', ') : null;
                               const tracking = d.cdekTrackingNumber || d.trackingNumber || null;
-                              // ozonOrderId из addon_data
+                              // ozonOrderId и номер отправления из addon_data
                               let ozonOrderId: string | null = null;
-                              try { ozonOrderId = (order as any).addonData ? JSON.parse((order as any).addonData)?.ozonOrderId || null : null; } catch {}
+                              let ozonPostingNumber: string | null = null;
+                              try {
+                                const addon = (order as any).addonData ? JSON.parse((order as any).addonData) : null;
+                                ozonOrderId = addon?.ozonOrderId || null;
+                                ozonPostingNumber = addon?.ozonPostingNumber || null;
+                              } catch {}
                               if (!svc && !type && !point && !door && !ozonOrderId) return null;
                               return (
                                 <div className="mt-1 p-2 bg-muted/40 rounded text-xs space-y-0.5">
@@ -14810,6 +14816,13 @@ export default function Admin() {
                                   {door && <p><strong>Адрес курьера:</strong> {door}</p>}
                                   {tracking && <p><strong>Трек-номер:</strong> {tracking}</p>}
                                   {ozonOrderId && <p><strong>Ozon заказ №:</strong> {ozonOrderId}</p>}
+                                  {ozonPostingNumber && (
+                                    <OzonDeliveryOrderActions
+                                      orderId={order.id}
+                                      postingNumber={ozonPostingNumber}
+                                      apiKey={apiKey}
+                                    />
+                                  )}
                                 </div>
                               );
                             })()}

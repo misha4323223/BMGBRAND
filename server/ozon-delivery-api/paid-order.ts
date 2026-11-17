@@ -248,6 +248,10 @@ export async function createOzonDeliveryForPaidOrder(
     }`,
   );
 
+  // Сборку здесь не подтверждаем: сроки отправки разные (от дня до месяца
+  // у предзаказа), а approve запускает часы отгрузки Ozon. Заказ остаётся в
+  // created — подтверждение делает менеджер при упаковке или планировщик
+  // предзаказов на этапе «Отправка».
   return {
     success: true,
     orderNumber: result.order.orderNumber,

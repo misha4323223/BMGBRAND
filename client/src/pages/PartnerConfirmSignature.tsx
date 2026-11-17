@@ -67,7 +67,7 @@ export default function PartnerConfirmSignature() {
 
   return (
     <>
-      <SEO title="Подтверждение подписи — BMG BRAND" />
+      <SEO title="Подтверждение подписи — BMG BRAND" noindex />
       <Navbar />
       <main className="container mx-auto px-4 pt-24 pb-12 min-h-[60vh]">
         <div className="max-w-md mx-auto text-center">

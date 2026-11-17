@@ -629,6 +629,104 @@ export function getOrderReadyForPickupEmailHtml(params: {
   `;
 }
 
+/**
+ * Письмо о статусе отправления Ozon Delivery API. Своей страницы трекинга у
+ * Ozon по номеру нет, поэтому ведём на /track/<posting_number> нашего сайта.
+ */
+export function getOzonDeliveryStatusEmailHtml(params: {
+  orderId: number;
+  customerName: string;
+  status: string;
+  postingNumber: string;
+  pointAddress?: string | null;
+  deliveryAt?: string | null;
+}): string {
+  const { orderId, customerName, status, postingNumber, pointAddress, deliveryAt } = params;
+  const firstName = firstNameFromCustomerName(customerName);
+  const trackUrl = `https://www.booomerangs.ru/track/${encodeURIComponent(postingNumber)}`;
+  const profileUrl = "https://www.booomerangs.ru/profile";
+  const deliveryDate = deliveryAt
+    ? new Date(deliveryAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })
+    : null;
+
+  const content: Record<string, { title: string; color: string; text: string }> = {
+    on_way: {
+      title: "📦 Ваш заказ отправлен",
+      color: "#1565C0",
+      text: `Заказ <strong>#${orderId}</strong> передан в доставку Ozon и уже в пути.`,
+    },
+    in_delivery_point: {
+      title: "📍 Заказ ждёт вас в пункте выдачи",
+      color: "#2E7D32",
+      text: `Заказ <strong>#${orderId}</strong> доставлен в пункт выдачи Ozon. Назовите номер заказа на кассе.`,
+    },
+    delivered: {
+      title: "✅ Заказ получен",
+      color: "#2E7D32",
+      text: `Заказ <strong>#${orderId}</strong> выдан получателю. Спасибо за покупку!`,
+    },
+  };
+  const s = content[status] ?? {
+    title: "🔄 Статус заказа обновлён",
+    color: "#1C1C1C",
+    text: `Статус заказа <strong>#${orderId}</strong> обновился.`,
+  };
+
+  return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .logo { font-size: 24px; font-weight: bold; color: #1C1C1C; }
+        .logo span { color: #E53935; }
+        .status { background: ${s.color}18; border-left: 4px solid ${s.color}; padding: 14px 18px; border-radius: 0 8px 8px 0; margin: 20px 0; }
+        .status-title { font-size: 18px; font-weight: bold; color: ${s.color}; margin-bottom: 4px; }
+        .info-box { background: #f5f5f5; border-radius: 8px; padding: 16px 20px; margin: 16px 0; }
+        .track-number { font-family: monospace; font-size: 17px; letter-spacing: 1px; color: #1C1C1C; }
+        .button { display: inline-block; padding: 12px 24px; background: #1C1C1C; color: #fff !important; text-decoration: none; border-radius: 6px; margin: 10px 5px; font-size: 14px; }
+        .footer { margin-top: 40px; font-size: 12px; color: #666; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="logo">BOOOMERANGS</div>
+
+        <div class="status">
+          <div class="status-title">${s.title}</div>
+          <div>${s.text}</div>
+        </div>
+
+        <p>Здравствуйте, ${firstName}!</p>
+
+        <div class="info-box">
+          <p style="margin: 0 0 4px; color: #666; font-size: 13px;">Номер отправления Ozon:</p>
+          <div class="track-number">${postingNumber}</div>
+          ${pointAddress ? `<p style="margin: 10px 0 0; color: #666; font-size: 13px;">Пункт выдачи: <strong style="color:#333;">${pointAddress}</strong></p>` : ""}
+          ${deliveryDate ? `<p style="margin: 6px 0 0; color: #666; font-size: 13px;">Ожидаемая доставка: <strong style="color:#333;">${deliveryDate}</strong></p>` : ""}
+        </div>
+
+        <div style="text-align: center; margin: 24px 0;">
+          <a href="${trackUrl}" class="button">Отследить заказ</a>
+          <a href="${profileUrl}" class="button">Личный кабинет</a>
+        </div>
+
+        <p style="color: #666; font-size: 13px;">Заказ также отображается в приложении Ozon, если телефон привязан к аккаунту.</p>
+
+        <p>Если у вас есть вопросы, напишите нам в ответ на это письмо или в Telegram.</p>
+
+        <div class="footer">
+          <p>&copy; ${new Date().getFullYear()} BOOMERANGS. Все права защищены.</p>
+          <p>booomerangs.ru</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+}
+
 export function getOrderCancelledAdminEmailHtml(order: {
   id: number;
   customerName: string;

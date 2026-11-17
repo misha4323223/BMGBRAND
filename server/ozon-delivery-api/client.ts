@@ -34,6 +34,9 @@ export interface OzonDeliveryApiResult<T = any> {
   ok: boolean;
   status: number;
   data?: T;
+  /** Бинарное тело (PDF-этикетка) при options.binary. */
+  bytes?: Buffer;
+  contentType?: string;
   error?: OzonDeliveryApiError;
   traceId?: string;
   finalUrl?: string;
@@ -81,6 +84,7 @@ export class OzonDeliveryApiClient {
     path: string,
     body: unknown,
     headers: Record<string, string> = {},
+    options: { binary?: boolean } = {},
   ): Promise<OzonDeliveryApiResult<T>> {
     const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     const url = `${this.baseUrl}${normalizedPath}`;
@@ -100,10 +104,15 @@ export class OzonDeliveryApiClient {
     // Дополнительные заголовки (например, Idempotency-Key) должны пережить
     // refresh токена. Authorization ставим последним, чтобы его нельзя было
     // случайно переопределить через headers.
-    let response = await this.http.post(url, body, {
-      ...headers,
-      Authorization: `Bearer ${initial.token.accessToken}`,
-    });
+    let response = await this.http.post(
+      url,
+      body,
+      {
+        ...headers,
+        Authorization: `Bearer ${initial.token.accessToken}`,
+      },
+      options,
+    );
 
     if (response.status === 401) {
       logWarn(`[OzonDeliveryAPI] ${normalizedPath} → 401, обновляем токен`);
@@ -119,10 +128,15 @@ export class OzonDeliveryApiClient {
           traceId: response.traceId,
         };
       }
-      response = await this.http.post(url, body, {
-        ...headers,
-        Authorization: `Bearer ${refreshed.token.accessToken}`,
-      });
+      response = await this.http.post(
+        url,
+        body,
+        {
+          ...headers,
+          Authorization: `Bearer ${refreshed.token.accessToken}`,
+        },
+        options,
+      );
     }
 
     if (response.networkError) {
@@ -155,6 +169,8 @@ export class OzonDeliveryApiClient {
       ok: true,
       status: response.status,
       data: response.data as T,
+      bytes: response.bytes,
+      contentType: response.contentType,
       traceId: response.traceId,
       finalUrl: response.finalUrl,
       redirects: response.redirects,

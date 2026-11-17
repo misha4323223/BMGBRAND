@@ -11,6 +11,7 @@ import {
 } from "../ozon-delivery-api/public";
 import { createOzonDeliveryForPaidOrder } from "../ozon-delivery-api/paid-order";
 import { runAbandonedCartCheck } from "../abandoned-cart";
+import { runOzonDeliveryStatusSync } from "../ozon-delivery-sync";
 
 // Ozon Delivery admin + public routes extracted from routes.ts verbatim.
 export function registerOzonRoutes(
@@ -219,6 +220,125 @@ export function registerOzonRoutes(
         message: "Не удалось проверить подключение Ozon Delivery API",
         error: err.message,
       });
+    }
+  });
+
+  // POST /api/admin/ozon-delivery-api/posting — статус и история отправления
+  // по номеру posting_number. refresh=true обходит минутный кэш.
+  app.post("/api/admin/ozon-delivery-api/posting", authMiddleware, requireAdminRole, async (req, res) => {
+    const { postingNumber, refresh } = (req.body || {}) as {
+      postingNumber?: string;
+      refresh?: boolean;
+    };
+    const number = String(postingNumber ?? "").trim();
+    if (!number) {
+      return res.status(400).json({ success: false, error: "postingNumber required" });
+    }
+
+    try {
+      const result = await ozonDeliveryApi.getPostingTracking(number, {
+        force: refresh === true,
+      });
+      if (!result.success) {
+        const status =
+          result.code === "not_found"
+            ? 404
+            : result.code === "not_configured"
+              ? 503
+              : 502;
+        return res.status(status).json({
+          ...result,
+          message: result.error || "Ozon не вернул статус отправления",
+        });
+      }
+      logInfo(
+        `[OzonDeliveryAPI] Статус отправления ${number}: ${result.info?.status ?? "unknown"}${result.cached ? " (кэш)" : ""}`,
+      );
+      res.json(result);
+    } catch (err: any) {
+      logError("[OzonDeliveryAPI] Ошибка получения статуса отправления:", err.message);
+      res.status(500).json({
+        success: false,
+        error: err.message || "Не удалось получить статус отправления",
+      });
+    }
+  });
+
+  // POST /api/admin/ozon-delivery-api/approve — подтвердить сборку отправления.
+  // Без approve отправление остаётся в created и в логистику Ozon не уходит.
+  app.post("/api/admin/ozon-delivery-api/approve", authMiddleware, requireAdminRole, async (req, res) => {
+    const number = String(((req.body || {}) as any).postingNumber ?? "").trim();
+    if (!number) return res.status(400).json({ success: false, error: "postingNumber required" });
+
+    try {
+      const result = await ozonDeliveryApi.approvePosting(number);
+      if (!result.success) {
+        const status =
+          result.code === "PostingNotFound"
+            ? 404
+            : result.code === "not_configured"
+              ? 503
+              : 502;
+        return res.status(status).json({
+          ...result,
+          message: result.error || "Ozon не подтвердил отправление",
+        });
+      }
+      logInfo(`[OzonDeliveryAPI] Отправление ${number} подтверждено к отгрузке администратором`);
+      res.json(result);
+    } catch (err: any) {
+      logError("[OzonDeliveryAPI] Ошибка подтверждения отправления:", err.message);
+      res.status(500).json({
+        success: false,
+        error: err.message || "Не удалось подтвердить отправление",
+        message: err.message || "Не удалось подтвердить отправление",
+      });
+    }
+  });
+
+  // POST /api/admin/ozon-delivery-api/label — PDF-этикетка отправления.
+  // Отдаём файлом: менеджер печатает и клеит на посылку перед сдачей в Ozon.
+  app.post("/api/admin/ozon-delivery-api/label", authMiddleware, requireAdminRole, async (req, res) => {
+    const number = String(((req.body || {}) as any).postingNumber ?? "").trim();
+    if (!number) return res.status(400).json({ success: false, error: "postingNumber required" });
+
+    try {
+      const result = await ozonDeliveryApi.getPostingLabel(number);
+      if (!result.success || !result.pdf) {
+        const status = result.code === "not_configured" ? 503 : 502;
+        return res.status(status).json({
+          success: false,
+          code: result.code,
+          error: result.error || "Ozon не вернул этикетку",
+          message: result.error || "Ozon не вернул этикетку",
+        });
+      }
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="ozon-${number}.pdf"`);
+      res.setHeader("Content-Length", String(result.pdf.length));
+      res.send(result.pdf);
+    } catch (err: any) {
+      logError("[OzonDeliveryAPI] Ошибка получения этикетки:", err.message);
+      res.status(500).json({
+        success: false,
+        error: err.message || "Не удалось получить этикетку",
+        message: err.message || "Не удалось получить этикетку",
+      });
+    }
+  });
+
+  // POST /api/admin/ozon-delivery-api/sync — ручной проход синхронизации
+  // статусов (тот же код, что в фоновом job каждые 15 минут).
+  app.post("/api/admin/ozon-delivery-api/sync", authMiddleware, requireAdminRole, async (_req, res) => {
+    try {
+      const stats = await runOzonDeliveryStatusSync({ force: true });
+      logInfo(
+        `[OzonDeliveryAPI] Ручная синхронизация: проверено ${stats.checked}, обновлено ${stats.updated}, писем ${stats.emailed}`,
+      );
+      res.json({ success: true, ...stats });
+    } catch (err: any) {
+      logError("[OzonDeliveryAPI] Ошибка синхронизации статусов:", err.message);
+      res.status(500).json({ success: false, error: err.message || "Ошибка синхронизации" });
     }
   });
 

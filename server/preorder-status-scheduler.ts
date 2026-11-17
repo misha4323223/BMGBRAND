@@ -20,6 +20,7 @@ import { queuePreorderStatusEmail } from "./lib/preorder-email-buffer";
 import { notifyPreorderStatusChange } from "./telegram";
 import { vkNotifyPreorderStatusChange } from "./vk";
 import { createCdekWaybillForOrder } from "./lib/cdek-waybill";
+import { approveOzonPostingForOrder } from "./ozon-delivery-approve";
 
 const CHECK_INTERVAL_MS = 60 * 60 * 1000; // every hour
 const FIRST_RUN_DELAY_MS = 3 * 60 * 1000; // 3 min after server start (let YDB warm up)
@@ -149,6 +150,18 @@ export async function runPreorderStatusCheck(): Promise<void> {
           createCdekWaybillForOrder(o.id)
             .then(r => console.log(`[PreorderScheduler] Waybill #${o.id}: ${r.success ? "OK uuid=" + r.uuid : "FAIL " + r.error}`))
             .catch(err => logError(`[PreorderScheduler] Waybill error #${o.id}:`, err.message));
+        }
+
+        // Ozon Delivery: подтверждаем сборку именно сейчас, когда заказ реально
+        // уходит в отправку. При оплате предзаказа этого делать нельзя — Ozon
+        // запустил бы часы отгрузки за месяцы до отправки.
+        for (const o of productOrders) {
+          approveOzonPostingForOrder(o.id)
+            .then(r => {
+              if (r.skipped) return;
+              console.log(`[PreorderScheduler] Ozon approve #${o.id}: ${r.success ? "OK" : "FAIL " + (r.code || r.error)}`);
+            })
+            .catch(err => logError(`[PreorderScheduler] Ozon approve error #${o.id}:`, err?.message || err));
         }
       }
     }
