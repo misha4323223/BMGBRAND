@@ -9,6 +9,7 @@ import { SiTelegram, SiVk, SiYoutube, SiInstagram, SiTiktok, SiSpotify, SiTwitch
 import { useState, useEffect, useRef } from "react";
 import { BrandLoader } from "@/components/BrandLoader";
 import { transliterateToSlug } from "@shared/schema";
+import { isOneSize } from "@shared/size";
 import SEO from "@/components/SEO";
 import { useAddToCart } from "@/hooks/use-cart";
 import { useWholesalePrice } from "@/hooks/use-auth";
@@ -380,11 +381,12 @@ function ArtistProductCard({ product, priority = false, theme }: ArtistProductCa
     const matches = Object.entries(sizeStock).filter(([k]) => normSzKey(k) === norm);
     return matches.length > 0 ? Math.max(...matches.map(([, v]) => v)) : 0;
   };
-  const sizes: string[] = product.noSize
+  const sizes: string[] = (product.noSize
     ? []
     : product.sizes?.length > 0
       ? product.sizes
-      : sizeStock ? Object.keys(sizeStock) : [];
+      : sizeStock ? Object.keys(sizeStock) : []
+  ).filter((s: string) => !isOneSize(s));
 
   const sizeOrder = ["XXS","XS","S","M","L","XL","XXL","2XL","3XL","4XL","5XL"];
   const sortedSizes = [...sizes].sort((a, b) => {
@@ -421,7 +423,7 @@ function ArtistProductCard({ product, priority = false, theme }: ArtistProductCa
     setBuyMode(mode);
     setSelectedSize(null);
     if (!needsSizePicker) {
-      doAdd(mode, product.noSize ? 'OneSize' : (sortedSizes[0] || undefined));
+      doAdd(mode, product.noSize ? undefined : (sortedSizes[0] || undefined));
       return;
     }
     setOpen(true);
@@ -432,7 +434,7 @@ function ArtistProductCard({ product, priority = false, theme }: ArtistProductCa
     e.preventDefault();
     setSelectedSize(null);
     if (!needsSizePicker) {
-      doAddPreorder(product.noSize ? 'OneSize' : (sortedSizes[0] || undefined));
+      doAddPreorder(product.noSize ? undefined : (sortedSizes[0] || undefined));
       return;
     }
     setOpen(true);
@@ -470,7 +472,7 @@ function ArtistProductCard({ product, priority = false, theme }: ArtistProductCa
       price: salePrice,
       imageUrl: imageUrl,
       slug: product.slug,
-      selectedSizes: { [size || 'OneSize']: 1 },
+      selectedSizes: { [size && !isOneSize(size) ? size : "ONE SIZE"]: 1 },
       preorderDeadline: product.preorderDeadline ?? null,
       preorderShippingDate: product.preorderShippingDate ?? null,
       preorderProductionDate: product.preorderProductionDate ?? null,

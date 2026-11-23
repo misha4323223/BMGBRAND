@@ -1,6 +1,7 @@
 import { config } from './config';
 import { logError } from "./logger";
 import { firstNameFromCustomerName } from "./lib/person-name";
+import { isOneSize } from "../shared/size";
 import { createHmac } from 'crypto';
 import { tempPublicOrigin } from './public-origin';
 
@@ -823,7 +824,7 @@ export function getPreorderPaidEmailHtml(order: {
     <tr>
       <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f0; font-size: 14px;">
         <strong>${item.productName || 'Товар'}</strong>
-        ${item.size ? `<br><span style="color: #888; font-size: 13px;">Размер: ${item.size}</span>` : ''}
+        ${item.size && (!isOneSize(item.size) || item.sizeIsOneSize) ? `<br><span style="color: #888; font-size: 13px;">Размер: ${item.size}</span>` : ''}
         ${item.color && item.color !== 'Default' ? `<br><span style="color: #888; font-size: 13px;">Цвет: ${item.color}</span>` : ''}
       </td>
       <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f0; text-align: center; font-size: 14px;">${item.quantity || 1}</td>

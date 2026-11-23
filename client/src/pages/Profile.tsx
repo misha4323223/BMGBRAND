@@ -1,5 +1,6 @@
 import { useAuth, useLogout } from "@/hooks/use-auth";
 import { transportCompanyName } from "@shared/transport-companies";
+import { isOneSize } from "@shared/size";
 import { useLocation } from "wouter";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -33,6 +34,7 @@ interface OrderItem {
   quantity: number;
   price: number;
   size?: string;
+  sizeIsOneSize?: boolean;
   color?: string;
   imageUrl?: string;
 }
@@ -2428,7 +2430,7 @@ export default function Profile() {
                                       {item.sku}
                                     </span>
                                   )}
-                                  {item.size && (
+                                  {item.size && (!isOneSize(item.size) || item.sizeIsOneSize === true) && (
                                     <span className="text-xs text-muted-foreground flex items-center gap-1">
                                       <Ruler className="w-3 h-3" />
                                       {item.size}
@@ -2654,7 +2656,7 @@ export default function Profile() {
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-foreground truncate">{itemName}</p>
                         <div className="flex flex-wrap gap-2 mt-1">
-                          {item.size && item.size !== "One Size" && (
+                          {item.size && (!isOneSize(item.size) || item.sizeIsOneSize === true) && (
                             <Badge variant="secondary">{item.size}</Badge>
                           )}
                           {item.color && item.color !== "Default" && (

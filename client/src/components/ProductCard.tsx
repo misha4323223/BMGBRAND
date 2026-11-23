@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { useState, useEffect, useRef, memo, useMemo, useCallback } from "react";
 import { Product } from "@shared/schema";
+import { isOneSize } from "@shared/size";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1046,7 +1047,7 @@ function ProductCardInner({ product, priority = false, isJDM = false, isMinta = 
                           return Array.from(new Set([...fromSizes, ...stock]));
                         })();
                         const sizeOrder = ["XXS","XS","S","M","L","XL","XXL","2XL","3XL","4XL","5XL","OneSize"];
-                        const preorderSizes = preorderSizesRaw.slice().sort((a, b) => {
+                        const preorderSizes = preorderSizesRaw.filter((s) => !isOneSize(s)).slice().sort((a, b) => {
                           const ia = sizeOrder.indexOf(a), ib = sizeOrder.indexOf(b);
                           if (ia !== -1 && ib !== -1) return ia - ib;
                           if (ia !== -1) return -1;

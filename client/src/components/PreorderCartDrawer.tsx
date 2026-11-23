@@ -2,6 +2,7 @@ import { useEffect, createContext, useContext, useState, useCallback, useRef } f
 import { useLocation } from "wouter";
 import { X, PackageOpen, ArrowRight, Minus, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isOneSize } from "@shared/size";
 import { Badge } from "@/components/ui/badge";
 import { usePreorderCart } from "@/context/PreorderCartContext";
 
@@ -165,7 +166,7 @@ function PreorderCartDrawer() {
             {items.map((item) => {
               const qty = Object.values(item.selectedSizes).reduce((a, b) => a + b, 0);
               const sizesLabel = Object.entries(item.selectedSizes)
-                .map(([size, q]) => `${size} × ${q}`)
+                .map(([size, q]) => `${isOneSize(size) ? "OS" : size} × ${q}`)
                 .join(", ");
               const itemTotal = item.price * qty;
 

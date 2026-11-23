@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TransportCompanyCards } from "@/components/TransportCompanyCards";
 import { usePreorderCart } from "@/context/PreorderCartContext";
+import { isOneSize } from "@shared/size";
 import { useAuth, useWholesalePrice } from "@/hooks/use-auth";
 import YooKassaWidget from "@/components/YooKassaWidget";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -213,7 +214,7 @@ export default function PreorderCheckout() {
               productName: item.productName,
               quantity,
               price: item.price,
-              size: size === "ONE SIZE" ? undefined : size,
+              size: size || undefined,
               color: item.selectedColor,
               imageUrl: item.imageUrl,
             }))
@@ -251,7 +252,7 @@ export default function PreorderCheckout() {
             productName: item.productName,
             quantity,
             price: item.price,
-            size: size === "ONE SIZE" ? undefined : size,
+            size: size || undefined,
             color: item.selectedColor,
             imageUrl: item.imageUrl,
           }))
@@ -392,7 +393,7 @@ export default function PreorderCheckout() {
                           {sizes.map(([size, q]) => (
                             <div key={size} className="flex items-center gap-2">
                               <span className="text-xs font-semibold w-10 shrink-0">
-                                {size === "ONE SIZE" ? "OS" : size}
+                                {isOneSize(size) ? "OS" : size}
                               </span>
                               <div className="flex items-center gap-1">
                                 <button

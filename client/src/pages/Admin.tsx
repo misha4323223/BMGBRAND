@@ -43,6 +43,7 @@ import { Badge } from "@/components/ui/badge";
 import { CATEGORIES, normalizeCategories, type Product, type CategorySlug } from "@shared/schema";
 import { collectFaqCategories } from "@shared/faq";
 import { transportCompanyName, TRANSPORT_COMPANY_COLORS } from "@shared/transport-companies";
+import { isOneSize } from "@shared/size";
 import SEO from "@/components/SEO";
 import { NavbarEditor } from "@/components/NavbarEditor";
 import { FooterEditor } from "@/components/FooterEditor";
@@ -14852,9 +14853,14 @@ export default function Admin() {
                                       {displayItems.map((item: any, idx: number) => (
                                         <li key={idx}>
                                           {item.name || item.productName}
-                                          {(item.size || item.color) && (
-                                            <span className="text-muted-foreground"> ({[item.size, item.color].filter(Boolean).join(', ')})</span>
-                                          )}
+                                          {(() => {
+                                            const meta = [item.size, item.color]
+                                              .filter(Boolean)
+                                              .filter((v: any) => !isOneSize(String(v)) || (v === item.size && item.sizeIsOneSize === true));
+                                            return meta.length > 0 ? (
+                                              <span className="text-muted-foreground"> ({meta.join(', ')})</span>
+                                            ) : null;
+                                          })()}
                                           {' '}x{item.quantity}
                                         </li>
                                       ))}

@@ -63,6 +63,7 @@ import { resolveBlogPostForSsr } from "@shared/blog-post";
 import { groupFaqItems, normalizeFaqItems } from "@shared/faq";
 import type { BlogPostForSsr } from "@shared/blog-post";
 import { buildBlogRssFeed, BLOG_RSS_PATH, BLOG_RSS_ALIAS_PATH } from "@shared/blog-rss";
+import { hasOneSizeStock, isOneSize, resolveOrderSize } from "@shared/size";
 import authRoutes, { authMiddleware, requireAdminRole, type AuthRequest } from "./auth-routes";
 import { publicBaseUrl, tempPublicOrigin } from "./public-origin";
 import { notifyError } from "./error-monitor";
@@ -12955,8 +12956,15 @@ ${faqSection}
       const isWholesaleUser = isApprovedWholesaleUser(user);
 
       const orderItems = sizeItems.map((item: any) => {
-        // Нормализованный поиск: "(40-45)" ↔ "40-45", "one size" ↔ "OneSize"
-        const sizeCharGuid = resolveSizeCharacteristicId((product as any).sizeCharacteristicIds, item.size);
+        // "(40-45)" ↔ "40-45". OneSize — настоящий размер только если он есть
+        // у товара (характеристика 1С или остаток), иначе это заглушка.
+        const resolvedSize = resolveOrderSize(item.size, {
+          hasCharacteristic: !!resolveSizeCharacteristicId((product as any).sizeCharacteristicIds, item.size),
+          hasSizeStock: hasOneSizeStock((product as any).sizeStock),
+        });
+        const sizeCharGuid = resolvedSize.size
+          ? resolveSizeCharacteristicId((product as any).sizeCharacteristicIds, resolvedSize.size)
+          : undefined;
         return {
           productId: product.id,
           productExternalId: (product as any).externalId || String(product.id),
@@ -12964,7 +12972,8 @@ ${faqSection}
           sku: (product as any).sku || "",
           quantity: item.quantity,
           price: resolveItemPrice(product as any, { isWholesale: isWholesaleUser, size: item.size, userWholesaleDiscount: (user?.wholesaleDiscount ?? 0) - (user?.wholesaleMarkup ?? 0) }).price,
-          size: item.size || undefined,
+          size: resolvedSize.size,
+          sizeIsOneSize: resolvedSize.isOneSize,
           color: color || undefined,
           sizeCharacteristicId: sizeCharGuid,
           imageUrl: (product as any).images?.[0] || product.imageUrl || '',
@@ -13353,6 +13362,7 @@ ${faqSection}
         quantity: Number(i.quantity),
         price: Number(i.price),
         size: i.size || undefined,
+        sizeIsOneSize: undefined as true | undefined,
         color: i.color || undefined,
         imageUrl: i.imageUrl || undefined,
         // Ниже заполняются сверкой с БД — номенклатура, артикул и GUID
@@ -13420,7 +13430,15 @@ ${faqSection}
         // уходила в 1С без номенклатуры, артикула и характеристики.
         item.productExternalId = (product as any).externalId || String(product.id);
         item.sku = (product as any).sku || "";
-        item.sizeCharacteristicId = resolveSizeCharacteristicId((product as any).sizeCharacteristicIds, item.size);
+        const resolvedSize = resolveOrderSize(item.size, {
+          hasCharacteristic: !!resolveSizeCharacteristicId((product as any).sizeCharacteristicIds, item.size),
+          hasSizeStock: hasOneSizeStock((product as any).sizeStock),
+        });
+        item.size = resolvedSize.size;
+        item.sizeIsOneSize = resolvedSize.isOneSize;
+        item.sizeCharacteristicId = resolvedSize.size
+          ? resolveSizeCharacteristicId((product as any).sizeCharacteristicIds, resolvedSize.size)
+          : undefined;
         promoProducts[item.productId] = product;
       }
 
@@ -13532,7 +13550,7 @@ ${faqSection}
           subjectOverride: `Счет на предоплату 50% — Оптовый предзаказ #${order.id} — BMGBRAND`,
           noteText: `Спасибо за ваш предзаказ! 🎉<br>Это счёт на <strong>предоплату 50%</strong> от суммы заказа. Оставшиеся 50% выставим перед отгрузкой.${address ? `<br><br><strong>Адрес доставки:</strong> ${address}` : ""}`,
           items: orderItems.map((i: any) => ({
-            name: `[Предзаказ] ${i.productName}${i.size && i.size !== "ONE SIZE" ? ` (${i.size})` : ""}`,
+            name: `[Предзаказ] ${i.productName}${i.size && !isOneSize(i.size) ? ` (${i.size})` : ""}`,
             sku: i.sku || '',
             quantity: i.quantity,
             price: i.price,

@@ -45,6 +45,7 @@ import { usePreorderCart } from "@/context/PreorderCartContext";
 import { usePreorderCartDrawer } from "@/components/PreorderCartDrawer";
 import { CATEGORIES, buildCategoryIndex, resolveProductCategoryPaths, sortProductCategoryPaths, transliterateToSlug, type CategorySlug, type SizeMeasurement } from "@shared/schema";
 import { buildProductJsonLd } from "@shared/product-jsonld";
+import { isOneSize } from "@shared/size";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useFavoriteStatus, useFavoriteActions } from "@/hooks/use-favorites";
@@ -3102,7 +3103,7 @@ function PreorderButton({ product, selectedSize, selectedColor }: { product: any
   const availableSizes: string[] = (() => {
     const fromStock = sizeStockData && Object.keys(sizeStockData).length > 0 ? Object.keys(sizeStockData) : [];
     const fromSizes = product.sizes?.length > 0 ? product.sizes : [];
-    const all = Array.from(new Set([...fromSizes, ...fromStock]));
+    const all = Array.from(new Set([...fromSizes, ...fromStock])).filter((s) => !isOneSize(s));
     return all.length > 0 ? [...all].sort((a, b) => {
       const ia = SIZE_ORDER.indexOf(a), ib = SIZE_ORDER.indexOf(b);
       if (ia === -1 && ib === -1) return a.localeCompare(b);
