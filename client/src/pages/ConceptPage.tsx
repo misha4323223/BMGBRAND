@@ -466,9 +466,6 @@ export default function ConceptPage() {
         </section>
       )}
 
-      {/* Виджет подписки */}
-      <PreorderSubscribeWidget />
-
       {/* Promo banner */}
       {bannerEnabled && (bannerTitle || bannerText) && (() => {
         const styleMap: Record<string, { wrap: string; icon: string; iconBg: string; btn: string }> = {
@@ -1209,6 +1206,9 @@ export default function ConceptPage() {
           )}
         </div>
       </section>
+
+      {/* Подписка на следующий дроп — компактный блок перед подвалом */}
+      <PreorderSubscribeWidget />
 
       <Footer />
     </div>

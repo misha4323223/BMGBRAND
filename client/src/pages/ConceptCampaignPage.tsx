@@ -293,9 +293,6 @@ export default function ConceptCampaignPage() {
         </div>
       )}
 
-      {/* Виджет подписки */}
-      <PreorderSubscribeWidget />
-
       {/* Волновой переход: чёрный → светлый */}
       <div style={{ background: "#000", lineHeight: 0, marginBottom: "-1px" }}>
         <svg viewBox="0 0 1440 72" preserveAspectRatio="none" style={{ display: "block", width: "100%", height: "72px" }}>
@@ -585,6 +582,9 @@ export default function ConceptCampaignPage() {
           )}
         </div>
       </section>
+
+      {/* Подписка на следующий дроп — компактный блок перед подвалом */}
+      <PreorderSubscribeWidget />
 
       <Footer />
     </div>
