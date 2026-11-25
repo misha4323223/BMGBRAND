@@ -329,12 +329,16 @@ export default function Home() {
       }
     });
 
+    const pinnedIds = Array.from(allPinnedIds);
     if (needsAutoProducts) {
-      return { type: "auto" as const, limit: Math.max(maxAutoCount + 8, 24) };
-    } else if (allPinnedIds.size > 0) {
-      return { type: "ids" as const, ids: Array.from(allPinnedIds) };
+      // Ручной выбор не должен зависеть от авто-выборки: закреплённые товары
+      // догружаются отдельным запросом, иначе в ручной секции остаются только
+      // те из них, что случайно попали в первые N новинок (обычно 24).
+      return { type: "auto" as const, limit: Math.max(maxAutoCount + 8, 24), pinnedIds };
+    } else if (pinnedIds.length > 0) {
+      return { type: "ids" as const, ids: pinnedIds };
     }
-    return { type: "auto" as const, limit: 24 };
+    return { type: "auto" as const, limit: 24, pinnedIds: [] as number[] };
   }, [pageSettings]);
 
   const { data: products, isLoading } = useQuery<any[]>({
@@ -349,7 +353,14 @@ export default function Home() {
       const res = await fetch(`/api/products?limit=${productQueryConfig.limit}`);
       if (!res.ok) throw new Error("Failed to fetch products");
       const data = await res.json();
-      return data.products;
+      const autoProducts: any[] = data.products || [];
+      if (productQueryConfig.pinnedIds.length === 0) return autoProducts;
+      // Товары, закреплённые вручную, могут быть старше авто-выборки — грузим их по id.
+      const pinnedRes = await fetch(`/api/products/by-ids?ids=${productQueryConfig.pinnedIds.join(",")}`);
+      if (!pinnedRes.ok) return autoProducts;
+      const pinnedProducts: any[] = await pinnedRes.json();
+      const seen = new Set(autoProducts.map((p: any) => p.id));
+      return [...autoProducts, ...pinnedProducts.filter((p: any) => !seen.has(p.id))];
     },
     enabled: !!productQueryConfig,
   });
