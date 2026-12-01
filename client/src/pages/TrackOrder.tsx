@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import SEO from "@/components/SEO";
 import { Package, Check, Truck, MapPin, Calendar, ExternalLink } from "lucide-react";
 import { BrandLoader } from "@/components/BrandLoader";
+import { OzonTrackingSteps } from "@/components/OzonTrackingSteps";
 
 interface TrackingStatus {
   code: string;
@@ -171,9 +172,12 @@ export default function TrackOrder() {
 
               <div className="mt-3">
                 {data.carrier === 'ozon' ? (
-                  <p className="text-xs text-muted-foreground" data-testid="text-ozon-track-note">
-                    Статус обновляется из Ozon Доставки — заказ также отображается в приложении Ozon.
-                  </p>
+                  <div className="space-y-3">
+                    <p className="text-xs text-muted-foreground" data-testid="text-ozon-track-note">
+                      Статус обновляется из Ozon Доставки — заказ также отображается в приложении Ozon.
+                    </p>
+                    <OzonTrackingSteps />
+                  </div>
                 ) : (
                   <Button
                     variant="outline"

@@ -2,6 +2,10 @@ import { config } from './config';
 import { logError } from "./logger";
 import { firstNameFromCustomerName } from "./lib/person-name";
 import { isOneSize } from "../shared/size";
+import {
+  renderOzonTrackingStepsEmailHtml,
+  shouldShowOzonTrackingSteps,
+} from "../shared/ozon-tracking-steps";
 import { createHmac } from 'crypto';
 import { tempPublicOrigin } from './public-origin';
 
@@ -650,6 +654,13 @@ export function getOzonDeliveryStatusEmailHtml(params: {
     ? new Date(deliveryAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })
     : null;
 
+  // Как покупатель находит заказ в приложении Ozon. Показываем для «в пути» и
+  // «ждёт в пункте выдачи» — для полученного заказа инструкция уже не нужна.
+  // Текст шагов живёт в shared/ozon-tracking-steps.ts (он же на сайте).
+  const ozonStepsBlock = shouldShowOzonTrackingSteps(status)
+    ? renderOzonTrackingStepsEmailHtml()
+    : "";
+
   const content: Record<string, { title: string; color: string; text: string }> = {
     on_way: {
       title: "📦 Ваш заказ отправлен",
@@ -709,12 +720,12 @@ export function getOzonDeliveryStatusEmailHtml(params: {
           ${deliveryDate ? `<p style="margin: 6px 0 0; color: #666; font-size: 13px;">Ожидаемая доставка: <strong style="color:#333;">${deliveryDate}</strong></p>` : ""}
         </div>
 
+        ${ozonStepsBlock}
+
         <div style="text-align: center; margin: 24px 0;">
           <a href="${trackUrl}" class="button">Отследить заказ</a>
           <a href="${profileUrl}" class="button">Личный кабинет</a>
         </div>
-
-        <p style="color: #666; font-size: 13px;">Заказ также отображается в приложении Ozon, если телефон привязан к аккаунту.</p>
 
         <p>Если у вас есть вопросы, напишите нам в ответ на это письмо или в Telegram.</p>
 

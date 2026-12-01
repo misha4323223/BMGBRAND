@@ -7,6 +7,7 @@ import { api } from "@shared/routes";
 import { escapeXml, formatFeedPriceRub, vkFeedDescription } from "@shared/feed-utils";
 import { qualifiesForFreeShipping, getFreeShippingThreshold, resolveFreeShippingThresholds } from "@shared/free-shipping";
 import type { FreeShippingThresholds } from "@shared/free-shipping";
+import { resolveOzonPostingNumber } from "@shared/ozon-tracking-steps";
 import { z } from "zod";
 import express from "express";
 import path from "path";
@@ -11392,6 +11393,11 @@ ${faqSection}
         return res.status(404).json({ error: "Заказ не найден" });
       }
 
+      // Способ доставки нужен странице успешного заказа, чтобы сразу показать
+      // инструкцию Ozon. Номер отправления — только после проверки владельца
+      // (он разблокирует отслеживание, поэтому в «быструю» ветку ниже не идёт).
+      const deliveryService = (order as any).deliveryService || null;
+
       // If order already reached a final status, return it immediately — no ownership
       // check needed. T-Bank redirects via securepay.tinkoff.ru cross-domain, which
       // resets SameSite=Lax cookies so the session ID no longer matches. Order IDs are
@@ -11411,6 +11417,7 @@ ${faqSection}
           paid: order.status === "paid",
           productIds,
           items: orderItemsToEcommerceItems(order),
+          deliveryService,
         });
       }
 
@@ -11483,6 +11490,8 @@ ${faqSection}
               paid: true,
               productIds,
               items: orderItemsToEcommerceItems(order),
+              deliveryService,
+              ozonPostingNumber: resolveOzonPostingNumber((order as any).addonData),
             });
           } else if (paymentStatus.status === "canceled") {
             await storage.updateOrderStatus(order.id, "cancelled");
@@ -11517,6 +11526,8 @@ ${faqSection}
         status: order.status,
         paid: order.status === "paid",
         productIds,
+        deliveryService,
+        ozonPostingNumber: resolveOzonPostingNumber((order as any).addonData),
       });
     } catch (err: any) {
       logError("[Orders] Status check error:", err.message);

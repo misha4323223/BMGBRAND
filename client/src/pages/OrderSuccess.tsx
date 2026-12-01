@@ -8,6 +8,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import SEO from "@/components/SEO";
 import AddonOrderDialog from "@/components/AddonOrderDialog";
+import { OzonTrackingSteps } from "@/components/OzonTrackingSteps";
 import { pushEcommercePurchase, vkReachGoalPurchase, ensureMetrikaLoaded, reachGoal } from "@/lib/ecommerce";
 
 interface OrderStatus {
@@ -16,6 +17,10 @@ interface OrderStatus {
   paid: boolean;
   productIds?: number[];
   items?: Array<{ id: string; name: string; price: number; quantity?: number; variant?: string }>;
+  /** "cdek" | "ozon" | "pickup" — с сервера, нужен для инструкции Ozon. */
+  deliveryService?: string | null;
+  /** Номер отправления Ozon (появляется после оплаты). */
+  ozonPostingNumber?: string | null;
 }
 
 export default function OrderSuccess() {
@@ -241,6 +246,14 @@ export default function OrderSuccess() {
             )}
           </CardContent>
         </Card>
+
+        {isPaid && orderStatus?.deliveryService === "ozon" && (
+          <Card className="max-w-md w-full" data-testid="card-ozon-tracking">
+            <CardContent className="py-4">
+              <OzonTrackingSteps />
+            </CardContent>
+          </Card>
+        )}
 
         {isPaid && !isNaN(numericOrderId) && (
           <Card className="max-w-md w-full border-dashed border-2 bg-muted/20" data-testid="card-addon-cta">
