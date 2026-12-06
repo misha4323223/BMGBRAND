@@ -33,6 +33,17 @@ export interface FooterSettings {
   termsLinkText: string;
 }
 
+// Подвал из админки мог быть сохранён со старой структурой (Каталог + Информация).
+// Пока в нём нет новых смысловых колонок, показываем актуальный набор ссылок:
+// после первого сохранения в редакторе подвала используются уже его колонки.
+export function resolveFooterColumns(saved: FooterNavColumn[] | undefined): FooterNavColumn[] {
+  if (!saved || saved.length === 0) return DEFAULT_FOOTER_SETTINGS.columns;
+  const hasNewStructure = saved.some(
+    (col) => col.title === "Покупателям" || col.title === "Юридические документы",
+  );
+  return hasNewStructure ? saved : DEFAULT_FOOTER_SETTINGS.columns;
+}
+
 export const DEFAULT_FOOTER_SETTINGS: FooterSettings = {
   style: "classic",
   colorScheme: "dark",
@@ -56,17 +67,43 @@ export const DEFAULT_FOOTER_SETTINGS: FooterSettings = {
       ],
     },
     {
-      title: "Информация",
+      title: "Покупателям",
+      visible: true,
+      links: [
+        { label: "Доставка и оплата", href: "/faq", visible: true },
+        { label: "Возврат и обмен", href: "/faq", visible: true },
+        { label: "Вопросы и ответы", href: "/faq", visible: true },
+        { label: "Уход за изделиями", href: "/care", visible: true },
+        { label: "Подарочные карты", href: "/gift-cards", visible: true },
+        { label: "Отслеживание заказа", href: "/profile", visible: true },
+      ],
+    },
+    {
+      title: "Сотрудничество",
+      visible: true,
+      links: [
+        { label: "Оптовым клиентам", href: "/wholesale", visible: true },
+        { label: "Партнёрам", href: "/partner", visible: true },
+        { label: "Вакансии", href: "/vacancies", visible: true },
+        { label: "О бренде", href: "/about", visible: true },
+      ],
+    },
+    {
+      title: "Юридические документы",
+      visible: true,
+      links: [
+        { label: "Публичная оферта", href: "/terms", visible: true },
+        { label: "Политика конфиденциальности", href: "/privacy", visible: true },
+      ],
+    },
+    {
+      title: "Контакты",
       visible: true,
       links: [
         { label: "Россия, Тула", href: "", visible: true },
         { label: "info@booomerangs.ru", href: "mailto:info@booomerangs.ru", visible: true },
-        { label: "О бренде", href: "/about", visible: true },
-        { label: "Частые вопросы", href: "/faq", visible: true },
-        { label: "Подарочные карты", href: "/gift-cards", visible: true },
-        { label: "Оптовым клиентам", href: "/wholesale", visible: true },
-        { label: "Партнёрам", href: "/partner", visible: true },
-        { label: "Вакансии", href: "/vacancies", visible: true },
+        { label: "ВКонтакте", href: "https://vk.com/bmgbrand", visible: true },
+        { label: "Telegram", href: "https://t.me/bmg_boomerangs", visible: true },
       ],
     },
   ],

@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { Save, Plus, Trash2, ArrowUp, ArrowDown, Loader2, RotateCcw, Eye, EyeOff, Link as LinkIcon } from "lucide-react";
-import { DEFAULT_FOOTER_SETTINGS } from "./footer-settings";
+import { DEFAULT_FOOTER_SETTINGS, resolveFooterColumns } from "./footer-settings";
 import type { FooterSocialLink, FooterNavLink, FooterNavColumn, FooterSettings } from "./footer-settings";
 export type { FooterSocialLink, FooterNavLink, FooterNavColumn, FooterSettings };
 export { DEFAULT_FOOTER_SETTINGS };
@@ -71,6 +71,7 @@ export function FooterEditor({ apiKey }: FooterEditorProps) {
       if (data?.footer_data) {
         const parsed = typeof data.footer_data === "string" ? JSON.parse(data.footer_data) : data.footer_data;
         const merged = { ...DEFAULT_FOOTER_SETTINGS, ...parsed };
+        merged.columns = resolveFooterColumns(merged.columns);
         if (merged.socialLinks && !merged.socialLinks.some((l: FooterSocialLink) => l.platform === "instagram")) {
           merged.socialLinks = [...merged.socialLinks, { platform: "instagram", url: "https://www.instagram.com/bmgbrand/", visible: true }];
         }

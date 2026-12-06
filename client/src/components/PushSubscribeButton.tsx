@@ -8,9 +8,11 @@ interface Props {
   className?: string;
   iconClassName?: string;
   label?: boolean;
+  /** "onDark" — для тёмных поверхностей (подвал): акцентный цвет вместо foreground. */
+  tone?: "default" | "onDark";
 }
 
-export function PushSubscribeButton({ className = "p-1.5 rounded-full", iconClassName = "w-5 h-5", label = false }: Props) {
+export function PushSubscribeButton({ className = "p-1.5 rounded-full", iconClassName = "w-5 h-5", label = false, tone = "default" }: Props) {
   const [status, setStatus] = useState<Status>("idle");
 
   useEffect(() => {
@@ -67,8 +69,10 @@ export function PushSubscribeButton({ className = "p-1.5 rounded-full", iconClas
       data-testid="button-push-subscribe"
       className={`inline-flex items-center justify-center transition-colors gap-2 ${
         status === "subscribed"
-          ? "bg-primary/10 text-primary"
-          : "text-foreground/70 hover:text-foreground hover:bg-muted"
+          ? "bg-primary/15 text-primary"
+          : tone === "onDark"
+            ? "text-primary hover:bg-primary/15"
+            : "text-foreground/70 hover:text-foreground hover:bg-muted"
       } ${className}`}
     >
       <Bell className={iconClassName} />

@@ -8,7 +8,8 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { AuthModal } from "@/components/AuthModal";
 import { Link, useLocation } from "wouter";
-import { Trash2, ArrowRight, ShoppingBag, Percent, AlertCircle, Plus, Minus, Gift } from "lucide-react";
+import { Trash2, ArrowRight, ShoppingBag, Percent, AlertCircle, Plus, Minus, Gift, Truck } from "lucide-react";
+import { getFreeShippingThreshold, resolveFreeShippingThresholds } from "@shared/free-shipping";
 import { BrandLoader } from "@/components/BrandLoader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -36,6 +37,16 @@ export default function Cart() {
       return res.json();
     },
     enabled: isLoggedIn && !isWholesale,
+  });
+
+  // Пороги бесплатной доставки — из настроек чекаута (админка), логика общая с сервером.
+  const { data: checkoutSettingsRaw } = useQuery<Record<string, any>>({
+    queryKey: ["/api/page-settings", "checkout"],
+    queryFn: async () => {
+      const res = await fetch("/api/page-settings/checkout");
+      if (!res.ok) return {};
+      return res.json();
+    },
   });
 
   if (isLoading) {
@@ -76,6 +87,33 @@ export default function Cart() {
   const savings = retailSubtotal - wholesaleSubtotal;
   
   const meetsMinOrder = !isWholesale || subtotal >= MIN_WHOLESALE_ORDER;
+
+  // Прогресс до бесплатной доставки. В корзине способ доставки ещё не выбран,
+  // поэтому берём базовый порог (ПВЗ СДЭК / Ozon / самовывоз). База — сумма
+  // после накопительной скидки, как считает Checkout.tsx и сервер.
+  let checkoutData: unknown = null;
+  if (checkoutSettingsRaw?.checkout_data) {
+    try {
+      checkoutData = typeof checkoutSettingsRaw.checkout_data === "string"
+        ? JSON.parse(checkoutSettingsRaw.checkout_data)
+        : checkoutSettingsRaw.checkout_data;
+    } catch {
+      checkoutData = null;
+    }
+  }
+  const freeShippingThreshold = getFreeShippingThreshold(resolveFreeShippingThresholds(checkoutData));
+  const userLoyaltyDiscount = (!isWholesale && authData?.user && authData.user.role !== "wholesale")
+    ? (authData.user.loyaltyDiscount || 0)
+    : 0;
+  const loyaltyDiscountAmount = userLoyaltyDiscount > 0
+    ? Math.round(subtotal * (userLoyaltyDiscount / 100))
+    : 0;
+  const freeShippingBase = Math.max(0, subtotal - loyaltyDiscountAmount);
+  const isFreeShipping = !isWholesale && freeShippingBase >= freeShippingThreshold;
+  const freeShippingRemaining = Math.max(0, freeShippingThreshold - freeShippingBase);
+  const freeShippingProgress = freeShippingThreshold > 0
+    ? Math.min(100, Math.round((freeShippingBase / freeShippingThreshold) * 100))
+    : 100;
 
   const loyaltyTiers = (loyaltyTiersQuery.data || []).slice().sort((a, b) => a.minSpent - b.minSpent);
   const userTotalSpent = authData?.user?.totalSpent || 0;
@@ -313,6 +351,26 @@ export default function Cart() {
                       {nextLoyaltyTier
                         ? `Сейчас ваша скидка ${authData?.user?.loyaltyDiscount || 0}%. Покупки учитываются накопительно — сумма заказа прибавится после оплаты.`
                         : "Ваша накопительная скидка применяется автоматически к каждому заказу."}
+                    </p>
+                  </div>
+                )}
+
+                {!isWholesale && (
+                  <div className="p-3 mb-4 rounded-lg border border-border" data-testid="cart-free-shipping-progress">
+                    <div className="flex items-center gap-2 text-sm mb-2">
+                      <Truck className="w-4 h-4 text-primary flex-shrink-0" />
+                      {isFreeShipping ? (
+                        <span className="font-medium text-foreground">Бесплатная доставка в ПВЗ СДЭК и Ozon</span>
+                      ) : (
+                        <span className="font-medium text-foreground">
+                          До бесплатной доставки осталось {formatPrice(freeShippingRemaining)}
+                        </span>
+                      )}
+                    </div>
+                    <Progress value={freeShippingProgress} className="h-2" />
+                    <p className="text-muted-foreground text-xs mt-1.5">
+                      Бесплатно в ПВЗ СДЭК и Ozon от {formatPrice(freeShippingThreshold)}
+                      {loyaltyDiscountAmount > 0 ? " (сумма с учётом накопительной скидки)" : ""}
                     </p>
                   </div>
                 )}

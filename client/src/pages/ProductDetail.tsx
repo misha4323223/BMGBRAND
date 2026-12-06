@@ -46,6 +46,7 @@ import { usePreorderCartDrawer } from "@/components/PreorderCartDrawer";
 import { CATEGORIES, buildCategoryIndex, resolveProductCategoryPaths, sortProductCategoryPaths, transliterateToSlug, type CategorySlug, type SizeMeasurement } from "@shared/schema";
 import { buildProductJsonLd } from "@shared/product-jsonld";
 import { isOneSize } from "@shared/size";
+import { getFreeShippingThreshold, resolveFreeShippingThresholds } from "@shared/free-shipping";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useFavoriteStatus, useFavoriteActions } from "@/hooks/use-favorites";
@@ -344,6 +345,28 @@ export default function ProductDetail() {
     queryKey: ["/api/page-settings/product_feature_templates"],
     enabled: Array.isArray((product as any)?.featureBadgeIds) && (product as any).featureBadgeIds.length > 0,
   });
+
+  // Порог бесплатной доставки для плашки под кнопкой «В корзину» — те же настройки
+  // чекаута, что читают корзина и оформление заказа, чтобы цифры не расходились.
+  const { data: checkoutSettingsRaw } = useQuery<Record<string, any>>({
+    queryKey: ["/api/page-settings", "checkout"],
+    queryFn: async () => {
+      const res = await fetch("/api/page-settings/checkout");
+      if (!res.ok) return {};
+      return res.json();
+    },
+  });
+  let checkoutDataForDelivery: unknown = null;
+  if (checkoutSettingsRaw?.checkout_data) {
+    try {
+      checkoutDataForDelivery = typeof checkoutSettingsRaw.checkout_data === "string"
+        ? JSON.parse(checkoutSettingsRaw.checkout_data)
+        : checkoutSettingsRaw.checkout_data;
+    } catch {
+      checkoutDataForDelivery = null;
+    }
+  }
+  const freeShippingThreshold = getFreeShippingThreshold(resolveFreeShippingThresholds(checkoutDataForDelivery));
   const reviewCount = productReviews.length;
   const avgRating = reviewCount > 0
     ? Math.round((productReviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount) * 10) / 10
@@ -2318,6 +2341,22 @@ export default function ProductDetail() {
             </>
               );
             })()}
+
+            {!isWholesale && (
+              <div className="mt-0 mb-6 pt-5 border-t border-border" data-testid="section-free-delivery">
+                <div className="flex items-start gap-3">
+                  <Truck className="w-5 h-5 text-foreground shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-semibold text-foreground" data-testid="text-free-delivery-title">
+                      Бесплатная доставка от {formatPrice(freeShippingThreshold)}
+                    </p>
+                    <p className="text-sm text-muted-foreground mt-0.5" data-testid="text-free-delivery-carriers">
+                      СДЭК · Ozon Доставка
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {ratingSummary}
             
