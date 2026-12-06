@@ -370,7 +370,8 @@ export default function Home() {
     queryFn: async () => {
       const res = await fetch("/api/preorder/products");
       if (!res.ok) throw new Error("Failed to fetch preorder products");
-      return res.json();
+      const data = await res.json();
+      return Array.isArray(data) ? data : [];
     },
   });
 
@@ -1161,10 +1162,11 @@ export default function Home() {
             const fdSettings = pageSettings?.featuredDrop || {};
             const now = Date.now();
             const isActive = (p: any) => (p.preorderStatus || "collecting") === "collecting" && (!p.preorderDeadline || new Date(p.preorderDeadline).getTime() >= now);
-            const fdProduct = preorderProducts?.find((p: any) => p.id === fdSettings.productId)
-              || preorderProducts?.find(isActive)
-              || preorderProducts?.find((p: any) => (p.preorderStatus || "collecting") === "collecting")
-              || preorderProducts?.[0];
+            const preorderList: any[] = Array.isArray(preorderProducts) ? preorderProducts : [];
+            const fdProduct = preorderList.find((p: any) => p.id === fdSettings.productId)
+              || preorderList.find(isActive)
+              || preorderList.find((p: any) => (p.preorderStatus || "collecting") === "collecting")
+              || preorderList[0];
             if (!fdProduct) return null;
             return (
               <div key="section-featured-drop">
