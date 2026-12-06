@@ -72,6 +72,7 @@ const PreorderCheckout = lazy(() => import("@/pages/PreorderCheckout"));
 const WholesalePreorder = lazy(() => import("@/pages/WholesalePreorder"));
 const Care = lazy(() => import("@/pages/Care"));
 const MerchOrder = lazy(() => import("@/pages/MerchOrder"));
+const MerchLanding = lazy(() => import("@/pages/MerchLanding"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
 function ScrollToTop() {
@@ -165,6 +166,15 @@ function Router() {
         <Route path="/concept/:slug" component={ConceptCampaignPage} />
         <Route path="/predrop/checkout" component={PreorderCheckout} />
         <Route path="/merch-na-zakaz" component={MerchOrder} />
+        <Route path="/merch-dlya-artistov">{() => <MerchLanding slug="merch-dlya-artistov" />}</Route>
+        <Route path="/merch-dlya-blogerov">{() => <MerchLanding slug="merch-dlya-blogerov" />}</Route>
+        <Route path="/merch-dlya-festivaley">{() => <MerchLanding slug="merch-dlya-festivaley" />}</Route>
+        <Route path="/korporativnyy-merch">{() => <MerchLanding slug="korporativnyy-merch" />}</Route>
+        <Route path="/noski-na-zakaz">{() => <MerchLanding slug="noski-na-zakaz" />}</Route>
+        <Route path="/futbolki-na-zakaz">{() => <MerchLanding slug="futbolki-na-zakaz" />}</Route>
+        <Route path="/khudi-na-zakaz">{() => <MerchLanding slug="khudi-na-zakaz" />}</Route>
+        <Route path="/production">{() => <MerchLanding slug="production" />}</Route>
+        <Route path="/cases">{() => <MerchLanding slug="cases" />}</Route>
         <Route path="/:slug">
           {(params: any) =>
             params?.slug?.startsWith("@") ? <ArtistPage /> : <SlugResolver />

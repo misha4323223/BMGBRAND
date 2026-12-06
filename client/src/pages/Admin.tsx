@@ -63,6 +63,7 @@ import { ConceptPageEditor } from "@/components/admin/ConceptPageEditor";
 import { AbandonedCartTriggerButton } from "@/components/admin/AbandonedCartTriggerButton";
 import { SecurityTab } from "@/components/admin/SecurityTab";
 import { YandexMetrikaPanel } from "@/components/admin/YandexMetrikaPanel";
+import { MerchLandingsEditor } from "@/components/admin/MerchLandingsEditor";
 
 interface WholesaleUser {
   id: number;
@@ -102,7 +103,9 @@ export default function Admin() {
   type AdminTab = typeof VALID_TABS[number];
   const [activeTab, setActiveTabRaw] = useState<AdminTab>(() => {
     const saved = typeof window !== "undefined" ? localStorage.getItem("admin_active_tab") : null;
-    return (saved && (VALID_TABS as readonly string[]).includes(saved) ? saved : "products") as AdminTab;
+    // "merch_pages" был отдельной вкладкой — теперь редактор живёт внутри "pages".
+    const normalized = saved === "merch_pages" ? "pages" : saved;
+    return (normalized && (VALID_TABS as readonly string[]).includes(normalized) ? normalized : "products") as AdminTab;
   });
   const setActiveTab = (tab: AdminTab) => { localStorage.setItem("admin_active_tab", tab); setActiveTabRaw(tab); };
   const [clientSearch, setClientSearch] = useState("");
@@ -5237,6 +5240,7 @@ export default function Admin() {
                   <SelectItem value="blog_pages">Страницы блога</SelectItem>
                   <SelectItem value="checkout">Оформление заказа</SelectItem>
                   <SelectItem value="static_pages">Статические страницы</SelectItem>
+                  <SelectItem value="merch_pages">Мерч на заказ</SelectItem>
                   <SelectItem value="concept">Концепт (Предзаказ)</SelectItem>
                   <SelectItem value="wholesale">Оптовые партнёры</SelectItem>
                 </SelectContent>
@@ -5257,6 +5261,10 @@ export default function Admin() {
 
             {selectedPage === "wholesale" && (
               <WholesaleEditor apiKey={apiKey} />
+            )}
+
+            {selectedPage === "merch_pages" && (
+              <MerchLandingsEditor apiKey={apiKey} />
             )}
 
             {selectedPage === "home" && (() => {

@@ -8,6 +8,7 @@ import { escapeXml, formatFeedPriceRub, vkFeedDescription } from "@shared/feed-u
 import { qualifiesForFreeShipping, getFreeShippingThreshold, resolveFreeShippingThresholds } from "@shared/free-shipping";
 import type { FreeShippingThresholds } from "@shared/free-shipping";
 import { resolveOzonPostingNumber } from "@shared/ozon-tracking-steps";
+import { MERCH_LANDING_SLUGS } from "@shared/merch-landings";
 import { z } from "zod";
 import express from "express";
 import path from "path";
@@ -2254,6 +2255,7 @@ ${faqSection}
       { loc: "/wholesale", changefreq: "monthly", priority: "0.8" },
       { loc: "/partner", changefreq: "monthly", priority: "0.8" },
       { loc: "/merch-na-zakaz", changefreq: "weekly", priority: "0.9" },
+      ...MERCH_LANDING_SLUGS.map((slug) => ({ loc: `/${slug}`, changefreq: "monthly", priority: "0.8" })),
       { loc: "/care", changefreq: "yearly", priority: "0.4" },
       { loc: "/blog", changefreq: "weekly", priority: "0.7" },
     ];
@@ -3411,12 +3413,23 @@ ${faqSection}
   // Merch order form
   app.post("/api/merch-order", async (req, res) => {
     try {
-      const { name, company, productType, quantity, contact, message } = req.body;
-      if (!name || !productType || !quantity || !contact) {
+      const { name, contact, socials, format, message, wantPartner, consent } = req.body;
+      if (!name || !contact) {
         return res.status(400).json({ error: "Заполните обязательные поля" });
       }
-      notifyMerchOrder({ name: String(name), company: company ? String(company) : undefined, productType: String(productType), quantity: String(quantity), contact: String(contact), message: message ? String(message) : undefined });
-      vkNotifyMerchOrder({ name: String(name), company: company ? String(company) : undefined, productType: String(productType), quantity: String(quantity), contact: String(contact), message: message ? String(message) : undefined });
+      if (consent !== true) {
+        return res.status(400).json({ error: "Нужно согласие на обработку персональных данных" });
+      }
+      const payload = {
+        name: String(name),
+        contact: String(contact),
+        socials: socials ? String(socials) : undefined,
+        format: format ? String(format) : undefined,
+        message: message ? String(message) : undefined,
+        wantPartner: !!wantPartner,
+      };
+      notifyMerchOrder(payload);
+      vkNotifyMerchOrder(payload);
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });

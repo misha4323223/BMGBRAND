@@ -484,22 +484,25 @@ export function vkNotifyWholesaleRegistration(data: WholesaleRegistration): void
 
 export function vkNotifyMerchOrder(data: {
   name: string;
-  company?: string;
-  productType: string;
-  quantity: string;
   contact: string;
+  socials?: string;
+  format?: string;
   message?: string;
+  wantPartner?: boolean;
 }): void {
-  const companyLine = data.company ? `\n🏢 Компания: ${data.company}` : "";
-  const messageLine = data.message ? `\n💬 Комментарий: ${data.message}` : "";
+  const socialsLine = data.socials ? `\n🔗 Соцсети: ${data.socials}` : "";
+  const formatLine = data.format ? `\n🤝 Формат: ${data.format}` : "";
+  const messageLine = data.message ? `\n\n💬 О проекте: ${data.message}` : "";
+  const partnerLine = data.wantPartner ? `\n\n📈 Хочет разместить мерч на сайте и зарабатывать на продажах` : "";
 
   const text =
     `🎨 Новая заявка на мерч\n\n` +
-    `👤 Имя: ${data.name}${companyLine}\n` +
-    `📦 Товар: ${data.productType}\n` +
-    `📊 Тираж: ${data.quantity}\n` +
-    `📞 Контакт: ${data.contact}` +
-    messageLine;
+    `👤 Имя / проект: ${data.name}\n` +
+    `📞 Телефон: ${data.contact}` +
+    socialsLine +
+    formatLine +
+    messageLine +
+    partnerLine;
 
   sendVkMessage(text).catch(err => logError("[VK] vkNotifyMerchOrder failed:", err));
 }

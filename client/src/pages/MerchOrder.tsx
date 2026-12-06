@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Accordion,
   AccordionContent,
@@ -23,6 +24,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CheckCircle, Package, Palette, Truck, Users, Zap, ChevronRight, Store, Percent, Handshake, ArrowRight, ShieldCheck, Clock, Star } from "lucide-react";
 import { Link } from "wouter";
+import { DEFAULT_MERCH_LANDINGS, merchLandingHref } from "@shared/merch-landings";
 
 const WHAT_WE_MAKE = [
   { name: "Футболки", desc: "Оверсайз и классика", emoji: "👕" },
@@ -95,13 +97,20 @@ const FAQ_ITEMS = [
   },
 ];
 
+const COOPERATION_FORMATS = [
+  "Производство тиража",
+  "Работа по предзаказам",
+  "Комплексное сопровождение",
+  "Пока не определился",
+];
+
 const orderSchema = z.object({
-  name: z.string().min(2, "Введите имя"),
-  company: z.string().optional(),
-  productType: z.string().min(2, "Укажите тип товара"),
-  quantity: z.string().min(1, "Укажите тираж"),
-  contact: z.string().min(5, "Укажите телефон, email или Telegram"),
+  name: z.string().min(2, "Укажите имя или название проекта"),
+  contact: z.string().min(5, "Укажите телефон"),
+  socials: z.string().optional(),
+  format: z.string().min(1, "Выберите формат сотрудничества"),
   message: z.string().optional(),
+  consent: z.boolean().refine((v) => v === true, { message: "Нужно согласие на обработку персональных данных" }),
   wantPartner: z.boolean().optional(),
 });
 
@@ -136,7 +145,7 @@ export default function MerchOrder() {
 
   const form = useForm<OrderForm>({
     resolver: zodResolver(orderSchema),
-    defaultValues: { name: "", company: "", productType: "", quantity: "", contact: "", message: "", wantPartner: false },
+    defaultValues: { name: "", contact: "", socials: "", format: "Пока не определился", message: "", consent: false, wantPartner: false },
   });
 
   const mutation = useMutation({
@@ -357,6 +366,35 @@ export default function MerchOrder() {
                 <h3 className="font-black text-sm sm:text-base uppercase tracking-tight mb-1">{item.name}</h3>
                 {item.desc && <p className="text-xs text-muted-foreground leading-relaxed">{item.desc}</p>}
               </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── НАПРАВЛЕНИЯ - посадочные страницы ── */}
+      <section className="py-20 px-6 bg-background" data-testid="merch-order-directions">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div>
+              <p className="text-xs font-medium tracking-[0.3em] uppercase text-primary mb-2">Направления</p>
+              <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-tight">Мерч для вашей задачи</h2>
+            </div>
+            <p className="text-sm text-muted-foreground max-w-xs">Отдельные страницы с деталями по каждому направлению</p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {DEFAULT_MERCH_LANDINGS.map((item) => (
+              <Link
+                key={item.slug}
+                href={merchLandingHref(item.slug)}
+                className="group flex flex-col gap-1.5 rounded-2xl border border-border p-5 hover:border-primary/40 hover:bg-card/60 transition-all duration-200"
+                data-testid={`direction-${item.slug}`}
+              >
+                <span className="text-sm font-black uppercase tracking-tight group-hover:text-primary transition-colors">{item.label}</span>
+                <span className="text-xs text-muted-foreground leading-relaxed line-clamp-3">{item.subtitle}</span>
+                <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  Подробнее <ChevronRight className="w-3 h-3" />
+                </span>
+              </Link>
             ))}
           </div>
         </div>
@@ -714,145 +752,169 @@ export default function MerchOrder() {
             </div>
           ) : (
             <>
-              <p className="text-xs font-medium tracking-[0.3em] uppercase text-primary mb-2">Заявка</p>
-              <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-tight mb-2">
-                Оставить заявку
-              </h2>
-              <p className="text-sm text-muted-foreground mb-10">Опишите задачу - ответим в течение 24 часов</p>
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" data-testid="merch-order-form">
-                  <div className="grid sm:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">Запустим ваш мерч?</h2>
+                <p className="text-sm text-muted-foreground mb-8">
+                  Расскажите о своём проекте, и мы предложим подходящий формат сотрудничества.
+                </p>
+                <Form {...form}>
+                  <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" data-testid="merch-order-form">
                     <FormField
                       control={form.control}
                       name="name"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Имя *</FormLabel>
-                          <FormControl>
-                            <Input placeholder="Иван Иванов" {...field} data-testid="input-name" className="h-11 rounded-xl" />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="company"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Компания / бренд</FormLabel>
-                          <FormControl>
-                            <Input placeholder="Название бренда" {...field} data-testid="input-company" className="h-11 rounded-xl" />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <FormField
-                      control={form.control}
-                      name="productType"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Тип товара *</FormLabel>
-                          <FormControl>
-                            <Input placeholder="Носки, футболки, худи..." {...field} data-testid="input-product-type" className="h-11 rounded-xl" />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="quantity"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Тираж *</FormLabel>
-                          <FormControl>
-                            <Input placeholder="100 штук / 500 пар..." {...field} data-testid="input-quantity" className="h-11 rounded-xl" />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                  <FormField
-                    control={form.control}
-                    name="contact"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Телефон / Email / Telegram *</FormLabel>
-                        <FormControl>
-                          <Input placeholder="+7 900 000 00 00 или @username" {...field} data-testid="input-contact" className="h-11 rounded-xl" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="message"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Комментарий</FormLabel>
-                        <FormControl>
-                          <Textarea
-                            placeholder="Дополнительные детали, идеи, пожелания..."
-                            rows={3}
-                            {...field}
-                            data-testid="textarea-message"
-                            className="rounded-xl resize-none"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="wantPartner"
-                    render={({ field }) => (
-                      <FormItem className="flex items-start gap-3 p-4 rounded-xl border border-primary/20 bg-primary/5" data-testid="form-item-want-partner">
-                        <FormControl>
-                          <Checkbox
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                            data-testid="checkbox-want-partner"
-                            className="mt-0.5"
-                          />
-                        </FormControl>
-                        <div className="flex-1 min-w-0">
-                          <FormLabel className="text-sm font-semibold cursor-pointer leading-snug">
-                            Хочу разместить мерч на booomerangs.ru и зарабатывать на продажах
+                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">
+                            Имя / название музыкальной группы или канала *
                           </FormLabel>
-                          <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                            Ваша аудитория - ваши проценты. Менеджер расскажет о партнёрстве при первом звонке.
-                          </p>
-                        </div>
-                      </FormItem>
-                    )}
-                  />
-                  <Button
-                    type="submit"
-                    disabled={mutation.isPending}
-                    className="w-full h-12 uppercase tracking-wider text-sm font-bold rounded-xl"
-                    data-testid="btn-submit-order"
-                  >
-                    {mutation.isPending ? "Отправляем..." : "Отправить заявку"}
-                  </Button>
-                  <p className="text-center text-xs text-muted-foreground">
-                    Или напишите напрямую:{" "}
-                    <a href="mailto:info@booomerangs.ru" className="underline underline-offset-2 hover:text-foreground transition-colors">
-                      info@booomerangs.ru
-                    </a>{" "}
-                    · Telegram{" "}
-                    <a href="https://t.me/bmg_booomerangs" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground transition-colors">
-                      @bmg_booomerangs
-                    </a>
-                  </p>
-                </form>
-              </Form>
+                          <FormControl>
+                            <Input placeholder="Название проекта, группы или канала" {...field} data-testid="input-name" className="h-11 rounded-xl" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="contact"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Контактный телефон *</FormLabel>
+                          <FormControl>
+                            <Input placeholder="+7 (900) 000-00-00" {...field} data-testid="input-contact" className="h-11 rounded-xl" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="socials"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">
+                            Ссылка на социальные сети или музыкальные площадки
+                          </FormLabel>
+                          <FormControl>
+                            <Input placeholder="VK, Telegram, YouTube, сайт" {...field} data-testid="input-socials" className="h-11 rounded-xl" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="format"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Формат сотрудничества</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger className="h-11 rounded-xl" data-testid="select-format">
+                                <SelectValue placeholder="Выберите формат" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {COOPERATION_FORMATS.map((f) => (
+                                <SelectItem key={f} value={f}>{f}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="message"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-xs uppercase tracking-widest text-muted-foreground">Расскажите о вашем проекте</FormLabel>
+                          <FormControl>
+                            <Textarea
+                              placeholder="Какую продукцию хотите выпустить — расскажите о цели, сроках и пожеланиях"
+                              rows={4}
+                              {...field}
+                              data-testid="textarea-message"
+                              className="rounded-xl resize-none"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="wantPartner"
+                      render={({ field }) => (
+                        <FormItem className="flex items-start gap-3 p-4 rounded-xl border border-primary/20 bg-primary/5" data-testid="form-item-want-partner">
+                          <FormControl>
+                            <Checkbox
+                              checked={field.value}
+                              onCheckedChange={field.onChange}
+                              data-testid="checkbox-want-partner"
+                              className="mt-0.5"
+                            />
+                          </FormControl>
+                          <div className="flex-1 min-w-0">
+                            <FormLabel className="text-sm font-semibold cursor-pointer leading-snug">
+                              Хочу разместить мерч на booomerangs.ru и зарабатывать на продажах
+                            </FormLabel>
+                            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                              Ваша аудитория - ваши проценты. Менеджер расскажет о партнёрстве при первом звонке.
+                            </p>
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="consent"
+                      render={({ field }) => (
+                        <FormItem className="flex items-start gap-3" data-testid="form-item-consent">
+                          <FormControl>
+                            <Checkbox
+                              checked={field.value}
+                              onCheckedChange={field.onChange}
+                              data-testid="checkbox-consent"
+                              className="mt-0.5"
+                            />
+                          </FormControl>
+                          <div className="flex-1 min-w-0">
+                            <FormLabel className="text-sm font-normal cursor-pointer leading-snug">
+                              Согласие на обработку персональных данных
+                            </FormLabel>
+                            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                              Отправляя проект, вы соглашаетесь с{" "}
+                              <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground transition-colors">
+                                политикой конфиденциальности
+                              </Link>.
+                            </p>
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+                    <Button
+                      type="submit"
+                      disabled={mutation.isPending}
+                      className="w-full h-12 uppercase tracking-wider text-sm font-bold rounded-xl"
+                      data-testid="btn-submit-order"
+                    >
+                      {mutation.isPending ? "Отправляем..." : "Отправить проект"}
+                    </Button>
+                    <p className="text-center text-xs text-muted-foreground">
+                      Или напишите напрямую:{" "}
+                      <a href="mailto:info@booomerangs.ru" className="underline underline-offset-2 hover:text-foreground transition-colors">
+                        info@booomerangs.ru
+                      </a>{" "}
+                      · Telegram{" "}
+                      <a href="https://t.me/bmg_booomerangs" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground transition-colors">
+                        @bmg_booomerangs
+                      </a>
+                    </p>
+                  </form>
+                </Form>
+              </div>
             </>
           )}
         </div>

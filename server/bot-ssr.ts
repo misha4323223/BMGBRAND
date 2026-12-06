@@ -37,6 +37,7 @@ import { getRecommendationsSync } from "./recommendations";
 import { findProductVariantsSync } from "./variant-matching";
 import { CATEGORIES, normalizeCategories, findCategoryBySubcategorySlug, findCategoryBySubSubcategorySlug, buildCategoryIndex, resolveProductCategoryPaths, sortProductCategoryPaths, GIFT_CARD_AMOUNTS } from "../shared/schema";
 import { buildProductJsonLd } from "../shared/product-jsonld";
+import { MERCH_LANDING_SLUGS, resolveMerchLanding, resolveMerchLandings } from "../shared/merch-landings";
 import { resolveBlogPostForSsr, parseBlogIndex, blogPageTitle, blogDescriptionFor, buildBlogPostJsonLd, buildBlogBreadcrumbJsonLd, type BlogPostForSsr } from "../shared/blog-post";
 import { sanitizeHtmlBlock } from "./lib/product-utils";
 import { artistRedirectTarget } from "./lib/artist-redirects";
@@ -1926,6 +1927,79 @@ ${MERCH_FAQ.map(({ q, a }) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("\n")}
   return wrapPage(head, body);
 }
 
+// ─── Посадочные страницы мерча (/merch-dlya-artistov и др.) ───────────────────
+
+function renderMerchLanding(slug: string): string | null {
+  const saved = getCachedRawPageSettings("merch_landings")?.pages;
+  const page = resolveMerchLanding(slug, saved);
+  if (!page) return null;
+
+  const canonical = `${SITE_URL}/${page.slug}`;
+  const jsonLd = safeJsonLd([
+    {
+      "@context": "https://schema.org",
+      "@type": "Service",
+      "name": page.title,
+      "serviceType": "Производство мерча на заказ",
+      "description": page.seoDescription,
+      "areaServed": "RU",
+      "provider": {
+        "@type": "Organization",
+        "name": SITE_NAME,
+        "url": SITE_URL,
+        "address": { "@type": "PostalAddress", "addressLocality": "Тула", "addressCountry": "RU" },
+      },
+      "url": canonical,
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Главная", "item": SITE_URL },
+        { "@type": "ListItem", "position": 2, "name": "Мерч на заказ", "item": `${SITE_URL}/merch-na-zakaz` },
+        { "@type": "ListItem", "position": 3, "name": page.label, "item": canonical },
+      ],
+    },
+  ]);
+
+  const head = baseHead({
+    title: page.seoTitle,
+    description: page.seoDescription,
+    canonical,
+    ogImage: `${SITE_URL}/og-image.png`,
+    jsonLd,
+  });
+
+  const otherLinks = resolveMerchLandings(saved)
+    .filter((item) => item.slug !== page.slug)
+    .map((item) => `<li><a href="/${item.slug}">${esc(item.label)}</a> — ${esc(item.subtitle)}</li>`)
+    .join("\n");
+
+  const body = `
+<div class="breadcrumb"><a href="/">Главная</a> / <a href="/merch-na-zakaz">Мерч на заказ</a> / ${esc(page.label)}</div>
+<h1>${esc(page.title)}</h1>
+<p class="desc">${esc(page.subtitle)}</p>
+<p>${esc(page.intro)}</p>
+
+<h2>Что важно знать</h2>
+<ul style="margin:.75rem 0;padding-left:1.5rem">
+${page.highlights.map((item) => `  <li>${esc(item)}</li>`).join("\n")}
+</ul>
+
+${page.sections.map((section) => `<h2>${esc(section.heading)}</h2><p>${esc(section.text)}</p>`).join("\n")}
+
+<h2>Другие направления</h2>
+<ul style="margin:.75rem 0;padding-left:1.5rem">
+${otherLinks}
+</ul>
+
+<p style="margin-top:2rem">
+  <a href="/merch-na-zakaz" class="buy-btn">Оставить заявку на мерч</a>
+</p>`;
+
+  return wrapPage(head, body);
+}
+
 // ─── /concept — список кампаний предзаказа ────────────────────────────────────
 
 function renderConceptIndex(): string | null {
@@ -2797,6 +2871,8 @@ export async function botSsrMiddleware(req: Request, res: Response, next: NextFu
       html = renderFaq();
     } else if (reqPath === "/merch-na-zakaz") {
       html = renderMerchOrder();
+    } else if ((MERCH_LANDING_SLUGS as readonly string[]).includes(reqPath.slice(1))) {
+      html = renderMerchLanding(reqPath.slice(1));
     } else if (reqPath === "/blog") {
       // Ссылки на статьи в списке строятся из blog_pages: на промахе кэша
       // точечно прогреваем его, чтобы робот увидел ссылки на живые статьи.

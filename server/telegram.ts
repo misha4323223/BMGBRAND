@@ -606,25 +606,28 @@ export function notifyPayoutInvoiceUploaded(data: {
 
 export function notifyMerchOrder(data: {
   name: string;
-  company?: string;
-  productType: string;
-  quantity: string;
   contact: string;
+  socials?: string;
+  format?: string;
   message?: string;
+  wantPartner?: boolean;
 }): void {
   const { chatId, token } = getConfig();
   if (!chatId || !token) return;
 
-  const companyLine = data.company ? `\n🏢 Компания: ${data.company}` : "";
-  const messageLine = data.message ? `\n💬 Комментарий: ${data.message}` : "";
+  const socialsLine = data.socials ? `\n🔗 Соцсети: ${data.socials}` : "";
+  const formatLine = data.format ? `\n🤝 Формат: ${data.format}` : "";
+  const messageLine = data.message ? `\n\n💬 О проекте: ${data.message}` : "";
+  const partnerLine = data.wantPartner ? `\n\n📈 Хочет разместить мерч на сайте и зарабатывать на продажах` : "";
 
   const text =
     `🎨 <b>Новая заявка на мерч</b>\n\n` +
-    `👤 Имя: <b>${data.name}</b>${companyLine}\n` +
-    `📦 Товар: ${data.productType}\n` +
-    `📊 Тираж: ${data.quantity}\n` +
-    `📞 Контакт: ${data.contact}` +
-    messageLine;
+    `👤 Имя / проект: <b>${data.name}</b>\n` +
+    `📞 Телефон: ${data.contact}` +
+    socialsLine +
+    formatLine +
+    messageLine +
+    partnerLine;
 
   sendMessageToChat(chatId, text, token)
     .catch(err => logError("[Telegram] notifyMerchOrder failed:", err));
