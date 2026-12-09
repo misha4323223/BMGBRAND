@@ -386,6 +386,10 @@ function fmtMonth(ym: string) {
 }
 
 // ─── Video Uploader ───────────────────────────────────────────────────────────
+// Прямая загрузка в Object Storage: API Gateway пропускает 2.5 МБ на запрос,
+// контейнер — 3.5 МБ, поэтому большое тело идёт мимо нашего сервера.
+const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
+
 function VideoUploader({ value, onChange }: { value: string; onChange: (url: string) => void }) {
   const { toast } = useToast();
   const [uploading, setUploading] = useState(false);
@@ -399,36 +403,82 @@ function VideoUploader({ value, onChange }: { value: string; onChange: (url: str
       toast({ title: "Неподдерживаемый формат", description: "Допустимые форматы: MP4, MOV, WebM, AVI", variant: "destructive" });
       return;
     }
-    if (file.size > 500 * 1024 * 1024) {
-      toast({ title: "Файл слишком большой", description: "Максимум 500 МБ", variant: "destructive" });
+    if (file.size > MAX_VIDEO_BYTES) {
+      toast({ title: "Файл слишком большой", description: "Максимум 30 МБ", variant: "destructive" });
       return;
     }
     setUploading(true);
     setProgress(0);
     try {
-      // XHR для отображения прогресса загрузки
-      const url = await new Promise<string>((resolve, reject) => {
+      // 1. Сервер подписывает PUT-ссылку в бакет.
+      const presignResp = await fetch("/api/partner/artist/presign-video", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, contentType: file.type, size: file.size }),
+      });
+      const presign = await presignResp.json().catch(() => ({} as any));
+
+      // Локальная разработка без ключей Object Storage — грузим через сервер.
+      if (presignResp.status === 503) {
+        const url = await new Promise<string>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/partner/artist/upload-video");
+          xhr.setRequestHeader("x-filename", encodeURIComponent(file.name));
+          xhr.setRequestHeader("content-type", file.type);
+          xhr.withCredentials = true;
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              try { resolve(JSON.parse(xhr.responseText).url); }
+              catch { reject(new Error("Некорректный ответ сервера")); }
+            } else {
+              try { reject(new Error(JSON.parse(xhr.responseText).error || "Ошибка загрузки")); }
+              catch { reject(new Error(`Ошибка ${xhr.status}`)); }
+            }
+          };
+          xhr.onerror = () => reject(new Error("Ошибка сети"));
+          xhr.send(file);
+        });
+        onChange(url);
+        toast({ title: "Видео загружено", description: "Файл сохранён в облаке" });
+        return;
+      }
+
+      if (!presignResp.ok || !presign.uploadUrl) {
+        throw new Error(presign?.error || "Не удалось подготовить загрузку");
+      }
+
+      // 2. Браузер отправляет файл прямо в Object Storage (с прогрессом).
+      await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open("POST", "/api/partner/artist/upload-video");
-        xhr.setRequestHeader("x-filename", encodeURIComponent(file.name));
-        xhr.setRequestHeader("content-type", file.type);
-        xhr.withCredentials = true;
+        xhr.open("PUT", presign.uploadUrl);
+        xhr.setRequestHeader("Content-Type", file.type);
+        xhr.withCredentials = false;
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
         };
         xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            try { resolve(JSON.parse(xhr.responseText).url); }
-            catch { reject(new Error("Некорректный ответ сервера")); }
-          } else {
-            try { reject(new Error(JSON.parse(xhr.responseText).error || "Ошибка загрузки")); }
-            catch { reject(new Error(`Ошибка ${xhr.status}`)); }
-          }
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error(`Хранилище отклонило файл (${xhr.status})`));
         };
-        xhr.onerror = () => reject(new Error("Ошибка сети"));
+        xhr.onerror = () => reject(new Error("Ошибка сети при загрузке в хранилище"));
         xhr.send(file);
       });
-      onChange(url);
+
+      // 3. Сервер проверяет объект (размер и тип) и отдаёт публичную ссылку.
+      const confirmResp = await fetch("/api/partner/artist/confirm-video", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: presign.key }),
+      });
+      const confirmed = await confirmResp.json().catch(() => ({} as any));
+      if (!confirmResp.ok || !confirmed.url) {
+        throw new Error(confirmed?.error || "Хранилище не подтвердило файл");
+      }
+
+      onChange(confirmed.url);
       toast({ title: "Видео загружено", description: "Файл сохранён в облаке" });
     } catch (e: any) {
       toast({ title: "Ошибка загрузки", description: e?.message, variant: "destructive" });
@@ -521,7 +571,7 @@ function VideoUploader({ value, onChange }: { value: string; onChange: (url: str
               <Video className="w-6 h-6 text-muted-foreground" />
               <div className="text-center">
                 <p className="text-xs font-medium">Выберите видео или перетащите сюда</p>
-                <p className="text-[10px] text-muted-foreground mt-0.5">MP4, MOV, WebM — до 500 МБ</p>
+                <p className="text-[10px] text-muted-foreground mt-0.5">MP4, MOV, WebM — до 30 МБ</p>
               </div>
             </button>
           )}

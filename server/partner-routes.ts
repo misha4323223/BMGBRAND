@@ -1262,6 +1262,101 @@ router.post('/artist/upload-logo', authMiddleware, requirePartnerRole, async (re
   }
 });
 
+// POST presign video for artist page — браузер заливает файл прямо в Object Storage.
+// Через API Gateway (2.5 МБ) и Serverless Container (3.5 МБ) большие тела не проходят,
+// поэтому сервер только подписывает PUT-ссылку.
+router.post('/artist/presign-video', authMiddleware, requirePartnerRole, async (req: AuthRequest, res: Response) => {
+  try {
+    const partner = await storage.getPartnerById(req.user!.partnerId!);
+    if (!partner || !partner.isArtist || !partner.partnerSlug) {
+      return res.status(403).json({ error: 'Нет доступа' });
+    }
+
+    const { filename, contentType, size } = req.body || {};
+    if (!filename || typeof filename !== 'string') {
+      return res.status(400).json({ error: 'filename required' });
+    }
+
+    const {
+      ARTIST_VIDEO_MAX_BYTES,
+      ARTIST_VIDEO_CONTENT_TYPES,
+      generateArtistVideoPresignedUrl,
+    } = await import('./lib/storage-s3');
+
+    const type = String(contentType || '').split(';')[0].trim();
+    if (!ARTIST_VIDEO_CONTENT_TYPES.includes(type)) {
+      return res.status(400).json({ error: 'Допустимые форматы: MP4, MOV, WebM, AVI' });
+    }
+
+    const bytes = Number(size);
+    if (!Number.isFinite(bytes) || bytes <= 0) {
+      return res.status(400).json({ error: 'size required' });
+    }
+    if (bytes > ARTIST_VIDEO_MAX_BYTES) {
+      return res.status(400).json({ error: 'Файл не должен превышать 30 МБ' });
+    }
+
+    const result = await generateArtistVideoPresignedUrl(partner.partnerSlug, filename, type);
+    if (!result) {
+      return res.status(503).json({ error: 'Хранилище не настроено', code: 'STORAGE_NOT_CONFIGURED' });
+    }
+
+    res.json({ ...result, maxBytes: ARTIST_VIDEO_MAX_BYTES });
+  } catch (error: any) {
+    logError('[Artist Video Presign] error:', error);
+    res.status(500).json({ error: error?.message || 'Ошибка подготовки загрузки' });
+  }
+});
+
+// POST confirm video for artist page — после прямой загрузки проверяем объект:
+// ключ должен быть в папке этого артиста, размер и тип — в допустимых пределах.
+router.post('/artist/confirm-video', authMiddleware, requirePartnerRole, async (req: AuthRequest, res: Response) => {
+  try {
+    const partner = await storage.getPartnerById(req.user!.partnerId!);
+    if (!partner || !partner.isArtist || !partner.partnerSlug) {
+      return res.status(403).json({ error: 'Нет доступа' });
+    }
+
+    const key = String(req.body?.key || '');
+    const {
+      ARTIST_VIDEO_MAX_BYTES,
+      artistVideoKeyPrefix,
+      headObjectFromStorage,
+      publicUrlFromStorageKey,
+    } = await import('./lib/storage-s3');
+
+    const prefix = artistVideoKeyPrefix(partner.partnerSlug);
+    if (!key || !key.startsWith(prefix) || key.includes('..')) {
+      return res.status(400).json({ error: 'Некорректный ключ файла' });
+    }
+
+    const head = await headObjectFromStorage(key);
+    if (!head) {
+      return res.status(404).json({ error: 'Файл не найден в хранилище' });
+    }
+    if (head.size <= 0) {
+      return res.status(400).json({ error: 'Файл пустой' });
+    }
+    if (head.size > ARTIST_VIDEO_MAX_BYTES) {
+      return res.status(400).json({ error: 'Файл не должен превышать 30 МБ' });
+    }
+    if (!head.contentType.startsWith('video/')) {
+      return res.status(400).json({ error: 'Неверный тип файла' });
+    }
+
+    const url = publicUrlFromStorageKey(key);
+    if (!url) {
+      return res.status(500).json({ error: 'Не удалось построить ссылку на файл' });
+    }
+
+    console.log(`[Artist Video Direct] ${partner.partnerSlug}: ${url} (${(head.size / 1024 / 1024).toFixed(1)} MB)`);
+    res.json({ url, size: head.size });
+  } catch (error: any) {
+    logError('[Artist Video Confirm] error:', error);
+    res.status(500).json({ error: error?.message || 'Ошибка подтверждения загрузки' });
+  }
+});
+
 // POST upload video for artist page (to Yandex S3, artist subfolder)
 router.post('/artist/upload-video', authMiddleware, requirePartnerRole, async (req: AuthRequest, res: Response) => {
   try {
@@ -1283,7 +1378,7 @@ router.post('/artist/upload-video', authMiddleware, requirePartnerRole, async (r
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const buffer = Buffer.concat(chunks);
     if (buffer.length === 0) return res.status(400).json({ error: 'Пустой файл' });
-    if (buffer.length > 500 * 1024 * 1024) return res.status(400).json({ error: 'Файл не должен превышать 500 МБ' });
+    if (buffer.length > 30 * 1024 * 1024) return res.status(400).json({ error: 'Файл не должен превышать 30 МБ' });
 
     const ts = Date.now();
     const bucketName = process.env.YANDEX_STORAGE_BUCKET_NAME || 'bmg';

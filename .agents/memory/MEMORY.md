@@ -26,5 +26,6 @@
 - [ydb-sdk INT64 не принимает BigInt](ydb-int64-bigint.md) — bigint в INT64-параметре кодируется как 0; createProduct терял stock/wholesalePrice (починено 2026-10-07)
 - [Project architecture](project-architecture.md) — безопасная памятка по стеку, boot flow, YDB/storage, интеграциям и правилам диагностики; секреты намеренно не хранятся
 - [Временный режим «сайт на адресе контейнера»](temp-container-mode.md) — TEMP_PUBLIC_ORIGIN переключает вход/оплату/письма на адрес контейнера, пока домен недоступен; не задано = поведение как раньше
+- [Видео артистов: прямая загрузка в бакет](artist-video-presign.md) — 30 МБ через presigned PUT (API Gateway 2.5 МБ / контейнер 3.5 МБ не пропускают); нужен CORS для www.booomerangs.ru, скрипт scripts/set-bucket-cors.ts
 - [1С: файлы приходят фрагментами](1c-file-parts.md) — контейнер режет запросы > 3.5 МБ, поэтому file_limit=2 МиБ; части склеиваются в 1c_parts/ и публикуются сразу при переходе 1С к следующему файлу / mode=import (обход бакета — раз в минуту)
 - [SEO: технические дубли (2026-10)](seo-technical-duplicates-2026-10.md) — 301 для слэша, кэш artist_pages + админский seoTitle, 301 с artist-клонов, 404 для неизвестных /products/*, ручные SEO-ключи подкатегорий, data-rh для Helmet, пустые подкатегории → noindex, списки SPA-роутов в static.ts и прогрев /concept/<slug>

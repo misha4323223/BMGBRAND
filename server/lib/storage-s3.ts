@@ -536,3 +536,64 @@ export async function generateAudioPresignedUrl(
   const publicUrl = `https://storage.yandexcloud.net/${bucketName}/${key}`;
   return { uploadUrl, publicUrl };
 }
+
+// ─── Видео страниц артистов ─────────────────────────────────────────────────
+// Через API Gateway проходит тело до 2.5 МБ, через Serverless Container — до 3.5 МБ.
+// Поэтому браузер заливает видео прямо в бакет по presigned PUT, а сервер только
+// подписывает ссылку и потом проверяет объект HEAD-запросом.
+export const ARTIST_VIDEO_MAX_BYTES = 30 * 1024 * 1024;
+export const ARTIST_VIDEO_CONTENT_TYPES = [
+  "video/mp4",
+  "video/quicktime",
+  "video/webm",
+  "video/x-msvideo",
+  "video/mpeg",
+];
+
+export function artistVideoKeyPrefix(artistSlug: string): string {
+  const safeSlug = artistSlug.replace(/[^a-z0-9-]/gi, "-").toLowerCase();
+  return `site/artist/${safeSlug}/videos/`;
+}
+
+export async function generateArtistVideoPresignedUrl(
+  artistSlug: string,
+  originalName: string,
+  contentType: string,
+): Promise<{ uploadUrl: string; publicUrl: string; key: string } | null> {
+  const bucketName = process.env.YANDEX_STORAGE_BUCKET_NAME;
+  if (!bucketName || !process.env.YANDEX_STORAGE_ACCESS_KEY || !process.env.YANDEX_STORAGE_SECRET_KEY) {
+    console.warn("[S3 presign video] Storage credentials not set");
+    return null;
+  }
+
+  const ext = (originalName.split(".").pop() || "").toLowerCase();
+  const safeExt = ["mp4", "mov", "webm", "avi", "mpeg", "mpg"].includes(ext) ? ext : "mp4";
+  const key = `${artistVideoKeyPrefix(artistSlug)}${Date.now()}.${safeExt}`;
+
+  const command = new PutObjectCommand({
+    Bucket: bucketName,
+    Key: key,
+    ContentType: contentType,
+    ACL: "public-read",
+    CacheControl: "public, max-age=31536000, immutable",
+  });
+
+  const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 900 });
+  const publicUrl = publicUrlFromStorageKey(key, bucketName);
+  if (!publicUrl) return null;
+  return { uploadUrl, publicUrl, key };
+}
+
+export async function headObjectFromStorage(
+  key: string,
+): Promise<{ size: number; contentType: string } | null> {
+  const bucketName = process.env.YANDEX_STORAGE_BUCKET_NAME;
+  if (!bucketName) return null;
+  try {
+    const head = await s3Client.send(new HeadObjectCommand({ Bucket: bucketName, Key: key }));
+    return { size: Number(head.ContentLength || 0), contentType: String(head.ContentType || "") };
+  } catch (error: any) {
+    console.warn(`[S3 head] ${key}: ${error?.message || error}`);
+    return null;
+  }
+}
