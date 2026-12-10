@@ -3142,8 +3142,12 @@ function PreorderButton({ product, selectedSize, selectedColor }: { product: any
   const availableSizes: string[] = (() => {
     // noSize: размер не выбирается, старые ключи sizeStock (например "(34-39)") не показываем
     if ((product as any).noSize) return [];
-    const fromStock = sizeStockData && Object.keys(sizeStockData).length > 0 ? Object.keys(sizeStockData) : [];
-    const fromSizes = product.sizes?.length > 0 ? product.sizes : [];
+    // Список размеров задаёт админка (product.sizes). Ключи sizeStock — только запасной вариант,
+    // в них могут остаться старые размеры с нулевым остатком.
+    const fromSizes: string[] = product.sizes?.length > 0 ? product.sizes : [];
+    const stockKeys = sizeStockData ? Object.keys(sizeStockData) : [];
+    const stockPositive = stockKeys.filter((s) => Number(sizeStockData[s]) > 0);
+    const fromStock = fromSizes.length > 0 ? [] : (stockPositive.length > 0 ? stockPositive : stockKeys);
     const all = Array.from(new Set([...fromSizes, ...fromStock])).filter((s) => !isOneSize(s));
     return all.length > 0 ? [...all].sort((a, b) => {
       const ia = SIZE_ORDER.indexOf(a), ib = SIZE_ORDER.indexOf(b);

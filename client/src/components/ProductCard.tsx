@@ -1042,10 +1042,13 @@ function ProductCardInner({ product, priority = false, isJDM = false, isMinta = 
                         const preorderSizesRaw = (() => {
                           // noSize: размер не выбирается, старые ключи sizeStock (например "(34-39)") не показываем
                           if ((activeProduct as any).noSize) return [];
-                          const stock = (activeProduct as any).sizeStock && Object.keys((activeProduct as any).sizeStock).length > 0
-                            ? Object.keys((activeProduct as any).sizeStock)
-                            : [];
-                          const fromSizes = activeProduct.sizes?.length > 0 ? activeProduct.sizes : [];
+                          // Список размеров задаёт админка (sizes). Ключи sizeStock — только запасной вариант,
+                          // в них могут остаться старые размеры с нулевым остатком.
+                          const fromSizes: string[] = activeProduct.sizes?.length > 0 ? activeProduct.sizes : [];
+                          const stockData = (activeProduct as any).sizeStock || {};
+                          const stockKeys = Object.keys(stockData);
+                          const stockPositive = stockKeys.filter((s) => Number(stockData[s]) > 0);
+                          const stock = fromSizes.length > 0 ? [] : (stockPositive.length > 0 ? stockPositive : stockKeys);
                           return Array.from(new Set([...fromSizes, ...stock]));
                         })();
                         const sizeOrder = ["XXS","XS","S","M","L","XL","XXL","2XL","3XL","4XL","5XL","OneSize"];
