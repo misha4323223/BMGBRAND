@@ -95,8 +95,13 @@ describe("checkPromoScope: только для розничных предзак
     expect(checkPromoScope(promo).ok).toBe(false);
   });
 
-  it("обычный код в предзаказе работает", () => {
-    expect(checkPromoScope(basePromo, { context: "preorder" }).ok).toBe(true);
+  it("обычный код в предзаказе не работает", () => {
+    const res = checkPromoScope(basePromo, { context: "preorder" });
+    expect(res.message).toBe("Этот промокод не действует для предзаказов");
+  });
+
+  it("обычный код в обычном заказе работает", () => {
+    expect(checkPromoScope(basePromo, { context: "order" }).ok).toBe(true);
   });
 });
 

@@ -67,14 +67,18 @@ export function checkPromoScope(
     return { ok: false, message: "Лимит использований исчерпан" };
   }
 
-  // «Только для розничных предзаказов»: работает лишь в предзаказе и не для опта.
-  if (promo.preorderOnly) {
-    if (context !== "preorder") {
-      return { ok: false, message: "Этот промокод действует только в предзаказе" };
+  // Предзаказ — отдельный канал: в нём работают ТОЛЬКО коды с флагом
+  // «только для розничных предзаказов». Все остальные коды там не действуют.
+  if (context === "preorder") {
+    if (!promo.preorderOnly) {
+      return { ok: false, message: "Этот промокод не действует для предзаказов" };
     }
     if (isWholesale) {
       return { ok: false, message: "Этот промокод действует только для розничных предзаказов" };
     }
+  } else if (promo.preorderOnly) {
+    // Код с флагом — только предзаказ: в обычном заказе не действует.
+    return { ok: false, message: "Этот промокод действует только в предзаказе" };
   }
 
   if (isWholesale && !promo.allowForWholesale) {

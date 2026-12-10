@@ -254,8 +254,11 @@
   в списке — бейдж «Предзаказ»).
 - Одно правило: `server/lib/promo-scope.ts` (`checkPromoScope`). Его вызывают
   `/api/promo-codes/validate` (`context: "preorder" | "order"`, по умолчанию `order`),
-  `applyPromoToOrder` при создании предзаказа (контекст `preorder`) и обычный `/api/orders`
-  (там код с флагом отклоняется). Оптовый предзаказ такой код тоже не принимает.
+  `applyPromoToOrder` при создании предзаказа (контекст `preorder`) и обычный `/api/orders`.
+- **В предзаказе работают ТОЛЬКО коды с этим флагом.** Код без флага в контексте
+  `preorder` получает отказ «Этот промокод не действует для предзаказов» — и в проверке
+  на странице предзаказа, и при создании заказа (`/api/preorder/order`,
+  `/api/preorder/order-multi`). В обычном заказе и в опте код с флагом отклоняется.
 - `PreorderCheckout.tsx` отправляет `context: "preorder"` при проверке и `promoCode` при
   создании заказа. Сервер уже считал скидку в `/api/preorder/order-multi` — не дублировать.
 - `applyPromoToOrder` теперь проверяет даты, лимит, appOnly, минимальную сумму и
