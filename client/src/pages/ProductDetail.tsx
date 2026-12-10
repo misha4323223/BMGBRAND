@@ -3140,6 +3140,8 @@ function PreorderButton({ product, selectedSize, selectedColor }: { product: any
   const SIZE_ORDER = ["XXS","XS","S","M","L","XL","XXL","XXXL","ONE SIZE","OS"];
   const sizeStockData = (product as any).sizeStock;
   const availableSizes: string[] = (() => {
+    // noSize: размер не выбирается, старые ключи sizeStock (например "(34-39)") не показываем
+    if ((product as any).noSize) return [];
     const fromStock = sizeStockData && Object.keys(sizeStockData).length > 0 ? Object.keys(sizeStockData) : [];
     const fromSizes = product.sizes?.length > 0 ? product.sizes : [];
     const all = Array.from(new Set([...fromSizes, ...fromStock])).filter((s) => !isOneSize(s));

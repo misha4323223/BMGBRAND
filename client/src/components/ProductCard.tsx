@@ -1040,6 +1040,8 @@ function ProductCardInner({ product, priority = false, isJDM = false, isMinta = 
                     {((activeProduct as any).preorderStatus === "collecting" || !(activeProduct as any).preorderStatus) ? (
                       (() => {
                         const preorderSizesRaw = (() => {
+                          // noSize: размер не выбирается, старые ключи sizeStock (например "(34-39)") не показываем
+                          if ((activeProduct as any).noSize) return [];
                           const stock = (activeProduct as any).sizeStock && Object.keys((activeProduct as any).sizeStock).length > 0
                             ? Object.keys((activeProduct as any).sizeStock)
                             : [];
