@@ -249,6 +249,21 @@
   в фид и в кнопку (так и случилось: тестовые заказы брюк с XL). `hasLetterSizes` собирает
   размеры и из `sizes`, и из ключей `sizeStock`/`stockBySize` (`collectSizes`).
 
+## Промокоды: «только для розничных предзаказов» (2026-12-10)
+- Флаг `promo_codes.preorder_only` (админка: чекбокс рядом с «Только в мобильном приложении»,
+  в списке — бейдж «Предзаказ»).
+- Одно правило: `server/lib/promo-scope.ts` (`checkPromoScope`). Его вызывают
+  `/api/promo-codes/validate` (`context: "preorder" | "order"`, по умолчанию `order`),
+  `applyPromoToOrder` при создании предзаказа (контекст `preorder`) и обычный `/api/orders`
+  (там код с флагом отклоняется). Оптовый предзаказ такой код тоже не принимает.
+- `PreorderCheckout.tsx` отправляет `context: "preorder"` при проверке и `promoCode` при
+  создании заказа. Сервер уже считал скидку в `/api/preorder/order-multi` — не дублировать.
+- `applyPromoToOrder` теперь проверяет даты, лимит, appOnly, минимальную сумму и
+  `applicableCategories` (через `computePromoEligibleSubtotal(items, categories)`).
+- Колонку создаёт `POST /api/migrate-bonus-tables` (x-api-key). До миграции промокоды
+  работают, но флаг не сохраняется: запись идёт отдельным UPDATE в `server/storage/promos.ts`,
+  при отсутствии колонки — warning в лог (иначе создание промокодов падало бы с 500).
+
 ## Mailings / newsletter (new-products)
 - `server/new-products-notifier.ts` — РАССЫЛКА НОВИНОК идёт ПАЧКАМИ (batch), не одним потоком.
 - Кнопка «Отправить сейчас» в админке создаёт задание `newsletter_new_product_send_job`

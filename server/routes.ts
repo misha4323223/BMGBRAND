@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { logError, logInfo, logWarn } from "./logger";
 import { config } from "./config";
 import type { Server } from "http";
-import { storage, warmRatingsCache, getCachedRawPageSettings, getCachedProductsByCategory, getCachedProductMetaBySlug, isProductsCacheWarm, isLoyaltyCountedStatus } from "./storage";
+import { storage, warmRatingsCache, getCachedRawPageSettings, getCachedProductsByCategory, getCachedProductMetaBySlug, getCachedProductSlugAlias, isProductsCacheWarm, isLoyaltyCountedStatus } from "./storage";
 import { api } from "@shared/routes";
 import { escapeXml, formatFeedPriceRub, vkFeedDescription } from "@shared/feed-utils";
 import { qualifiesForFreeShipping, getFreeShippingThreshold, resolveFreeShippingThresholds } from "@shared/free-shipping";
@@ -21,7 +21,8 @@ import { queuePreorderStatusEmail } from "./lib/preorder-email-buffer";
 import { resolveItemPrice } from "./lib/pricing";
 import { buildVkFeedPictureUrls, filterExistingVkImages, getOrCreateVkJpeg, vkPictureUrl } from "./lib/vk-image";
 import { publishVkFeedToStorage } from "./vk-feed-mirror";
-import { computePromoEligibleSubtotal, computePromoDiscount, isItemDiscounted, selectPromoEligibleItems } from "./lib/checkout";
+import { computePromoEligibleSubtotal, computePromoDiscount, isItemDiscounted, normalizePromoCategories, selectPromoEligibleItems } from "./lib/checkout";
+import { checkPromoScope } from "./lib/promo-scope";
 import { resolveSubscriptionPromo } from "./lib/subscription-promos";
 import { SIZE_ORDER, STANDARD_CLOTHING_SIZES, sanitizeHtmlBlock, sanitizeJsonLd, sortSizes, normalizeSizeKey, canonicalizeSizeKey, resolveSizeStock, resolveSizeCharacteristicId, isOneCCharacteristicGuid, sanitizeSizes, sanitizeSizeStock } from "./lib/product-utils";
 import { isStockSyncDisabled } from "./lib/manual-stock";
@@ -342,31 +343,52 @@ async function getCheckoutFreeShippingThresholds(): Promise<FreeShippingThreshol
 // Расчёт скидки промокода для заказов (используется предзаказами).
 // Зеркалит логику обычного чекаута: только активные коды, блокировка для опта,
 // один раз на email, скидка не применяется к товарам, у которых уже есть своя скидка.
+// Правило канала (обычный заказ / предзаказ, приложение, «только предзаказ»)
+// живёт в server/lib/promo-scope.ts — то же, что и в валидации для чекаута.
 async function applyPromoToOrder(opts: {
   promoCode?: string;
   customerEmail: string;
   isWholesale: boolean;
   items: Array<{ price: number; quantity: number; size?: string; product?: any }>;
+  context?: "order" | "preorder";
 }): Promise<{ promoDiscount: number; appliedPromo: any | null }> {
-  const { promoCode, customerEmail, isWholesale, items } = opts;
+  const { promoCode, customerEmail, isWholesale, items, context = "order" } = opts;
   if (!promoCode) return { promoDiscount: 0, appliedPromo: null };
 
   const promo = await storage.getPromoCodeByCode(promoCode);
-  if (!promo || !promo.isActive) {
-    logWarn(`[Promo] ${promoCode} ignored — not found or inactive`);
+  if (!promo) {
+    logWarn(`[Promo] ${promoCode} ignored — not found`);
     return { promoDiscount: 0, appliedPromo: null };
   }
-  if (isWholesale && !promo.allowForWholesale) {
-    logWarn(`[Promo] ${promoCode} blocked — not allowed for wholesale user ${customerEmail}`);
+
+  const scope = checkPromoScope(promo, {
+    context,
+    isWholesale,
+    // Сайт и предзаказ не считаются приложением: appOnly здесь не работает.
+    appHeader: false,
+  });
+  if (!scope.ok) {
+    logWarn(`[Promo] ${promoCode} blocked — ${scope.message}`);
     return { promoDiscount: 0, appliedPromo: null };
   }
+
   const alreadyUsed = await storage.isPromoUsedByEmail(customerEmail, promoCode);
   if (alreadyUsed) {
     logWarn(`[Promo] ${promoCode} blocked — already used by ${customerEmail}`);
     return { promoDiscount: 0, appliedPromo: null };
   }
 
-  const eligibleSubtotal = computePromoEligibleSubtotal(items);
+  const promoCats = normalizePromoCategories((promo as any).applicableCategories);
+  const eligibleSubtotal = computePromoEligibleSubtotal(items, promoCats);
+  if (eligibleSubtotal <= 0) {
+    logWarn(`[Promo] ${promoCode} not applied — no eligible items`);
+    return { promoDiscount: 0, appliedPromo: null };
+  }
+  if (promo.minOrderAmount && eligibleSubtotal < promo.minOrderAmount) {
+    logWarn(`[Promo] ${promoCode} blocked — eligible subtotal ${eligibleSubtotal / 100} RUB below minimum ${promo.minOrderAmount / 100} RUB`);
+    return { promoDiscount: 0, appliedPromo: null };
+  }
+
   const promoDiscount = computePromoDiscount(promo, eligibleSubtotal);
 
   if (promoDiscount > 0) {
@@ -1414,11 +1436,20 @@ export async function registerRoutes(
   const SALE_LEGACY_SUBSLUG_MAP: Record<string, string> = {
     socks: "sale-socks",
     jackets: "sale-jackets",
+    // SALE «Худи» и «Футболки» больше не имеют своих страниц: это общие
+    // разделы /hoodies и /t-shirts. Без этих ключей редирект вёл на
+    // /sale-hoodies, а такой страницы нет → 301 → 404.
+    "sale-hoodies": "hoodies",
+    hoodie: "hoodies",
+    "t-shirt": "t-shirts",
+    tshirts: "t-shirts",
   };
   app.get('/products/:catSlug/:subSlug', (req, res, next) => {
     const { catSlug, subSlug } = req.params;
     if (catSlug === "sale" && SALE_LEGACY_SUBSLUG_MAP[subSlug]) {
-      return res.redirect(301, `/products/sale/${SALE_LEGACY_SUBSLUG_MAP[subSlug]}`);
+      // Сразу на живую плоскую страницу: раньше был лишний шаг через
+      // /products/sale/<slug> (2 перехода), а для «Худи» он вёл в 404.
+      return res.redirect(301, `/${SALE_LEGACY_SUBSLUG_MAP[subSlug]}`);
     }
     if (subSlug && /^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(subSlug)) {
       return res.redirect(301, `/${SUBCATEGORY_CYRILLIC_MAP[subSlug] || subSlug}`);
@@ -1428,7 +1459,9 @@ export async function registerRoutes(
   app.get('/products/:catSlug/:subSlug/', (req, res, next) => {
     const { catSlug, subSlug } = req.params;
     if (catSlug === "sale" && SALE_LEGACY_SUBSLUG_MAP[subSlug]) {
-      return res.redirect(301, `/products/sale/${SALE_LEGACY_SUBSLUG_MAP[subSlug]}`);
+      // Сразу на живую плоскую страницу: раньше был лишний шаг через
+      // /products/sale/<slug> (2 перехода), а для «Худи» он вёл в 404.
+      return res.redirect(301, `/${SALE_LEGACY_SUBSLUG_MAP[subSlug]}`);
     }
     if (subSlug && /^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(subSlug)) {
       return res.redirect(301, `/${SUBCATEGORY_CYRILLIC_MAP[subSlug] || subSlug}`);
@@ -1466,7 +1499,11 @@ export async function registerRoutes(
   // /product/:slug → 301 на живой товар, иначе в раздел каталога или 410.
   // Легаси-адреса WooCommerce: один переход вместо «301 → 404».
   function legacyProductDecision(rawSlug: string): { status: 301; target: string } | { status: 410 } {
-    const decision = resolveLegacyUrl(`/product/${rawSlug}`, (slug) => !!getCachedProductMetaBySlug(slug));
+    const decision = resolveLegacyUrl(
+      `/product/${rawSlug}`,
+      (slug) => !!getCachedProductMetaBySlug(slug),
+      getCachedProductSlugAlias,
+    );
     if (!decision) return { status: 301, target: `/${rawSlug}` };
     return decision.status === 301 ? decision : { status: 410 };
   }
@@ -1718,35 +1755,11 @@ Disallow: /track/
 Disallow: /gift-cards/success
 Disallow: /gift-cards/failed
 Disallow: /links
-# Рекламные метки и служебные параметры: закрываем только URL с этими
-# параметрами (в начале строки запроса или после &), а не все query-адреса.
-# Обходными остаются только параметры каталога (category, subcategory,
-# subSubcategory, sale, search) — у них canonical на чистый путь или noindex.
-# Clean-param ниже — только Yandex; Google его игнорирует.
-Disallow: /*?utm_
-Disallow: /*&utm_
-Disallow: /*?yrclid=
-Disallow: /*&yrclid=
-Disallow: /*?yclid=
-Disallow: /*&yclid=
-Disallow: /*?gclid=
-Disallow: /*&gclid=
-Disallow: /*?gbraid=
-Disallow: /*&gbraid=
-Disallow: /*?wbraid=
-Disallow: /*&wbraid=
-Disallow: /*?fbclid=
-Disallow: /*&fbclid=
-Disallow: /*?vkclid=
-Disallow: /*&vkclid=
-Disallow: /*?ref=
-Disallow: /*&ref=
-Disallow: /*?promo=
-Disallow: /*&promo=
-Disallow: /*?ysclid=
-Disallow: /*&ysclid=
-Disallow: /*?yclid2=
-Disallow: /*&yclid2=
+# Рекламные метки (utm_, yclid, yrclid, gclid, fbclid, ref, promo и др.)
+# сознательно НЕ закрываем. Закрытый адрес Google не обходит, поэтому не видит
+# canonical на чистый путь и оставляет копию в индексе как «заблокировано».
+# Открытый адрес отдаёт 200 + clean canonical, и Google склеивает дубль.
+# Для Яндекса ниже стоят Clean-param. Закрываем только технические параметры.
 Disallow: /*?mode=
 Disallow: /*&mode=
 Disallow: /*?hint=
@@ -2482,7 +2495,9 @@ ${faqSection}
       // индексация пустого блога — сигнал thin content для Google/Яндекса.
 
       xml += `</urlset>`;
-      serveGeneratedXml(res, "sitemap.xml", xml);
+      // 10 минут вместо часа: новый товар попадает в sitemap быстрее,
+      // а удалённый/переименованный не висит лишний час в копии ответа.
+      serveGeneratedXml(res, "sitemap.xml", xml, undefined, 600);
     } catch (err) {
       serveStaleXmlOrError(res, "sitemap.xml", "Sitemap", err);
     }
@@ -8771,7 +8786,10 @@ ${faqSection}
     app.get(api.products.list.path, async (req, res) => {
       const page = Math.max(1, parseInt(req.query.page as string) || 1);
       const requestedLimit = parseInt(req.query.limit as string) || 24;
-      const maxLimit = req.query.admin === "true" ? 5000 : 1000;
+      // Публичный список отдаём не больше 200 товаров за раз: ответ на 500 и
+      // больше товаров весит > 3.5 МБ, и платформа отвечает 502
+      // (JobResponseTooLong), то есть поисковик получает ошибку сервера.
+      const maxLimit = req.query.admin === "true" ? 5000 : 200;
       const limit = Math.min(maxLimit, Math.max(1, requestedLimit));
       const category = req.query.category as string | undefined;
       const subcategory = req.query.subcategory as string | undefined;
@@ -10525,6 +10543,11 @@ ${faqSection}
             logWarn(`[Order] Promo ${promoCode} blocked — not allowed for wholesale user ${input.customerEmail}`);
             appliedPromo = null;
           }
+          // Safety net: код «только для розничных предзаказов» в обычном заказе не действует.
+          if (appliedPromo && (appliedPromo as any).preorderOnly) {
+            logWarn(`[Order] Promo ${promoCode} blocked — preorder-only code`);
+            appliedPromo = null;
+          }
           // Safety net: block reuse of promo by the same email
           const promoAlreadyUsed = appliedPromo ? await storage.isPromoUsedByEmail(input.customerEmail, promoCode) : false;
           if (promoAlreadyUsed) {
@@ -11877,6 +11900,7 @@ ${faqSection}
       await executeSchemeQuery(`ALTER TABLE promo_codes ADD COLUMN applicable_categories Utf8`, "add applicable_categories column");
       await executeSchemeQuery(`ALTER TABLE promo_codes ADD COLUMN allow_for_wholesale Bool`, "add allow_for_wholesale column");
       await executeSchemeQuery(`ALTER TABLE promo_codes ADD COLUMN app_only Bool`, "add app_only column");
+      await executeSchemeQuery(`ALTER TABLE promo_codes ADD COLUMN preorder_only Bool`, "add preorder_only column");
 
       await executeSchemeQuery(`CREATE TABLE loyalty_tiers (
         id Uint64,
@@ -12174,6 +12198,18 @@ ${faqSection}
         return res.json({ valid: false, message: "Этот промокод доступен только в мобильном приложении" });
       }
 
+      // Канал применения: обычный заказ или оформление предзаказа.
+      // context: "preorder" приходит только со страницы предзаказа — именно он
+      // открывает коды с флагом «только для розничных предзаказов».
+      const scope = checkPromoScope(promo, {
+        context: req.body?.context === "preorder" ? "preorder" : "order",
+        isWholesale: isWholesaleUser,
+        appHeader: req.headers["x-source"] === "app",
+      });
+      if (!scope.ok) {
+        return res.json({ valid: false, message: scope.message });
+      }
+
       // Check per-email usage (one-time promo protection)
       const emailToCheck = email || reqUser?.email;
       if (emailToCheck) {
@@ -12282,6 +12318,11 @@ ${faqSection}
       // Проверка app_only: если промокод только для приложения — нужен заголовок x-source: app
       if (promo.appOnly && req.headers["x-source"] !== "app") {
         return res.json({ valid: false, error: "Этот промокод доступен только в мобильном приложении" });
+      }
+
+      // Код «только для розничных предзаказов» в приложении не действует.
+      if ((promo as any).preorderOnly) {
+        return res.json({ valid: false, error: "Этот промокод действует только в предзаказе" });
       }
 
       // Привязка к покупателю: если приложение передало email — проверяем, что код
@@ -12730,6 +12771,11 @@ ${faqSection}
   });
 
   // Список коллабораций предзаказа (для публичной страницы /concept)
+  // Стиль карточки кампании на /concept: пластинка, постер, кассета, стикер-лист.
+  // Неизвестное значение (старые записи, чужая форма) сохраняем как «пластинка».
+  const normalizeCampaignCardStyle = (value: unknown): "vinyl" | "poster" | "cassette" | "sticker" =>
+    value === "poster" || value === "cassette" || value === "sticker" ? value : "vinyl";
+
   app.get("/api/preorder/campaigns", async (_req, res) => {
     try {
       const products = await storage.getPreorderProducts();
@@ -12764,7 +12810,7 @@ ${faqSection}
             productCount: groupProducts.length,
             activeProductCount: activeCount,
             visible: hero.visible !== false,
-            cardStyle: (hero.cardStyle as "vinyl" | "poster") || "vinyl",
+            cardStyle: normalizeCampaignCardStyle(hero.cardStyle),
           };
         })
       );
@@ -12816,7 +12862,7 @@ ${faqSection}
               (p: any) => (p.preorderStatus || "collecting") === "collecting"
             ).length,
             visible: hero.visible !== false,
-            cardStyle: (hero.cardStyle as "vinyl" | "poster") || "vinyl",
+            cardStyle: normalizeCampaignCardStyle(hero.cardStyle),
           };
         })
       );
@@ -12859,7 +12905,7 @@ ${faqSection}
         seoTitle: seoTitle !== undefined ? (seoTitle || "") : (existingHero.seoTitle || ""),
         seoDescription: seoDescription !== undefined ? (seoDescription || "") : (existingHero.seoDescription || ""),
         visible: visible !== undefined ? (visible !== false) : (existingHero.visible !== false),
-        cardStyle: cardStyle !== undefined ? (cardStyle === "poster" ? "poster" : "vinyl") : (existingHero.cardStyle || "vinyl"),
+        cardStyle: cardStyle !== undefined ? normalizeCampaignCardStyle(cardStyle) : normalizeCampaignCardStyle(existingHero.cardStyle),
       });
 
       // Добавляем slug в мастер-список (если нет)
@@ -13009,6 +13055,7 @@ ${faqSection}
         promoCode,
         customerEmail: finalEmail,
         isWholesale: isWholesaleUser,
+        context: "preorder",
         items: orderItems.map(it => ({ price: it.price, quantity: it.quantity, size: it.size, product })),
       });
       const promoDiscount = promoResult.promoDiscount;
@@ -13495,6 +13542,7 @@ ${faqSection}
         promoCode,
         customerEmail: customerEmail.trim(),
         isWholesale: isWholesaleUser,
+        context: "preorder",
         items: orderItems.map(it => ({ price: it.price, quantity: it.quantity, size: it.size, product: promoProducts[it.productId] })),
       });
       const promoDiscount = promoResult.promoDiscount;

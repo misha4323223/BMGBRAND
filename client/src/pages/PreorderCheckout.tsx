@@ -28,6 +28,18 @@ interface PickupPoint {
   isActive: boolean;
 }
 
+interface PromoValidationResponse {
+  valid: boolean;
+  code?: string;
+  discountPercent?: number;
+  discountAmount?: number;
+  canCombineWithLoyalty?: boolean;
+  applicableCategories?: string[] | null;
+  eligibleAmount?: number | null;
+  message?: string;
+  error?: string;
+}
+
 function formatPrice(cents: number): string {
   return new Intl.NumberFormat("ru-RU", {
     style: "currency",
@@ -44,6 +56,13 @@ export default function PreorderCheckout() {
   const { isWholesale, getWholesalePrice } = useWholesalePrice();
   const { toast } = useToast();
 
+  // Промокод на странице предзаказа. Проверка идёт с context: "preorder":
+  // так срабатывают коды, помеченные «только для розничных предзаказов».
+  const [promoCodeInput, setPromoCodeInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState<PromoValidationResponse | null>(null);
+  // Категории и скидки товаров — для проверки ограничений промокода.
+  const [promoProductMeta, setPromoProductMeta] = useState<Record<number, any>>({});
+
   useEffect(() => {
     if (items.length === 0) return;
     items.forEach(item => {
@@ -51,6 +70,7 @@ export default function PreorderCheckout() {
         .then(r => r.ok ? r.json() : null)
         .then(p => {
           if (!p) return;
+          setPromoProductMeta(prev => ({ ...prev, [item.productId]: p }));
           // Для оптовика — оптовая цена, для розницы — salePrice/discountPercent
           const wp = isWholesale ? getWholesalePrice(p.price, p.wholesalePrice ?? null, p.wholesaleDiscountPercent ?? null) : null;
           if (wp) {
@@ -229,6 +249,7 @@ export default function PreorderCheckout() {
           paymentMethod: "invoice",
           isWholesalePreorder: true,
           transportCompany,
+          promoCode: appliedPromo?.code,
           items: orderItems,
         });
         return await res.json();
@@ -266,6 +287,7 @@ export default function PreorderCheckout() {
         customerPhone: phone.trim(),
         address,
         paymentMethod,
+        promoCode: appliedPromo?.code,
         items: orderItems,
         deliveryType,
         pickupPointId: deliveryType === "pickup" ? selectedPickupId : undefined,
@@ -309,6 +331,64 @@ export default function PreorderCheckout() {
         }
       } catch {}
       setOrderError(err.message || "Ошибка при создании предзаказа");
+    },
+  });
+
+  const itemsSubtotal = items.reduce(
+    (sum, item) => sum + item.price * Object.values(item.selectedSizes).reduce((s, q) => s + q, 0),
+    0,
+  );
+  // Скидка показывается от суммы, на которую код реально действует.
+  const promoEligibleAmount = Math.min(appliedPromo?.eligibleAmount ?? itemsSubtotal, itemsSubtotal);
+  const promoDiscount = appliedPromo
+    ? (appliedPromo.discountPercent
+        ? Math.round(promoEligibleAmount * (appliedPromo.discountPercent / 100))
+        : Math.min(appliedPromo.discountAmount || 0, itemsSubtotal))
+    : 0;
+
+  const validatePromo = useMutation({
+    mutationFn: async (code: string) => {
+      const cartItems = items.map(item => {
+        const product: any = promoProductMeta[item.productId] || {};
+        const quantity = Object.values(item.selectedSizes).reduce((s, q) => s + q, 0);
+        return {
+          productId: item.productId,
+          category: product.category || "",
+          subcategory: product.subcategory || "",
+          additionalCategories: product.additionalCategories || [],
+          price: item.price,
+          quantity,
+          salePrice: product.salePrice ?? null,
+          discountPercent: product.discountPercent ?? 0,
+          sizeDiscounts: product.sizeDiscounts ?? null,
+        };
+      });
+      const res = await apiRequest("POST", "/api/promo-codes/validate", {
+        code,
+        orderAmount: itemsSubtotal,
+        email: email.trim() || undefined,
+        cartItems,
+        context: "preorder",
+      });
+      return res.json() as Promise<PromoValidationResponse>;
+    },
+    onSuccess: (data) => {
+      if (data.valid) {
+        setAppliedPromo(data);
+        toast({
+          title: "Промокод применён",
+          description: data.discountPercent
+            ? `Скидка ${data.discountPercent}%`
+            : `Скидка ${(data.discountAmount || 0) / 100} ₽`,
+        });
+      } else {
+        setAppliedPromo(null);
+        toast({ variant: "destructive", title: "Ошибка", description: data.message || data.error || "Неверный промокод" });
+      }
+    },
+    onError: (err: any) => {
+      setAppliedPromo(null);
+      toast({ variant: "destructive", title: "Ошибка", description: err.message || "Не удалось проверить промокод" });
     },
   });
 
@@ -731,6 +811,42 @@ export default function PreorderCheckout() {
                 })}
               </div>
 
+              {!isWholesale && (
+                <div className="border-t border-border mt-4 pt-4">
+                  <label className="text-sm font-medium mb-2 block">Промокод</label>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Введите промокод"
+                      value={promoCodeInput}
+                      onChange={e => setPromoCodeInput(e.target.value.toUpperCase())}
+                      className="flex-1"
+                      data-testid="input-preorder-promo-code"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => { const code = promoCodeInput.trim(); if (code) validatePromo.mutate(code); }}
+                      disabled={validatePromo.isPending || !promoCodeInput.trim()}
+                      data-testid="button-apply-preorder-promo"
+                    >
+                      {validatePromo.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Применить"}
+                    </Button>
+                  </div>
+                  {appliedPromo && (
+                    <div className="mt-2 flex items-center justify-between text-sm text-green-600 font-medium bg-green-50 dark:bg-green-900/20 p-2 rounded">
+                      <span>Код {appliedPromo.code} применён</span>
+                      <button
+                        type="button"
+                        className="text-muted-foreground hover:text-foreground underline text-xs"
+                        onClick={() => { setAppliedPromo(null); setPromoCodeInput(""); }}
+                      >
+                        Удалить
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="border-t border-border mt-4 pt-4 space-y-2">
                 {!isWholesale && deliveryType === "cdek" && cdekDeliverySum > 0 && (
                   <div className="flex items-center justify-between text-sm">
@@ -750,9 +866,15 @@ export default function PreorderCheckout() {
                     <span className="font-medium">По счёту</span>
                   </div>
                 )}
+                {promoDiscount > 0 && (
+                  <div className="flex items-center justify-between text-sm text-green-600 font-medium">
+                    <span>Промокод {appliedPromo?.code}</span>
+                    <span>−{formatPrice(promoDiscount)}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between font-bold">
                   <span>Итого</span>
-                  <span className="text-lg">{formatPrice(totalPrice + (!isWholesale && deliveryType === "cdek" ? cdekDeliverySum : 0))}</span>
+                  <span className="text-lg">{formatPrice(Math.max(0, totalPrice + (!isWholesale && deliveryType === "cdek" ? cdekDeliverySum : 0) - promoDiscount))}</span>
                 </div>
               </div>
 

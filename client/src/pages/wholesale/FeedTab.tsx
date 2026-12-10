@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { fetchAllProducts } from "@/lib/fetch-all-products";
 import { Loader2, Copy, ExternalLink, Search, Download, Info, ChevronDown, Globe, Monitor } from "lucide-react";
 import { SiWordpress } from "react-icons/si";
 import type { Product, CategoryConfig } from "@shared/schema";
@@ -83,11 +84,7 @@ export function FeedTab() {
 
   const productsQuery = useQuery<{ products: Product[] }>({
     queryKey: ["/api/products", "feed"],
-    queryFn: async () => {
-      const res = await fetch(`/api/products?limit=5000`);
-      if (!res.ok) throw new Error("Не удалось загрузить товары");
-      return res.json();
-    },
+    queryFn: () => fetchAllProducts(),
     enabled: showProducts,
     staleTime: 5 * 60 * 1000,
   });

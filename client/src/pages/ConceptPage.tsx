@@ -182,7 +182,49 @@ interface Campaign {
   badgeImage?: string;
   productCount: number;
   activeProductCount: number;
-  cardStyle?: "vinyl" | "poster";
+  cardStyle?: "vinyl" | "poster" | "cassette" | "sticker";
+}
+
+/** Нижний текстовый блок карточки кампании (общий для стилей «кассета» и «стикер-лист»). */
+function CampaignCardFooter({
+  campaign,
+  className = "w-[72vw] sm:w-[300px] lg:w-[400px]",
+}: {
+  campaign: Campaign;
+  className?: string;
+}) {
+  return (
+    <div className={`vinyl-info text-center ${className}`} style={{ maxWidth: 400 }}>
+      <p className="text-[9px] font-mono uppercase tracking-[0.38em] text-white/60 mb-3">
+        BOOOMERANGS
+      </p>
+
+      <h3 className="text-2xl sm:text-3xl font-black uppercase tracking-wide text-white leading-none">
+        {campaign.title}
+      </h3>
+
+      {campaign.subtitle && (
+        <p className="text-[10px] uppercase tracking-[0.22em] text-white/70 mt-1.5 font-mono">
+          {campaign.subtitle}
+        </p>
+      )}
+
+      <div className="flex items-center gap-3 my-4">
+        <div className="flex-1 h-px bg-white/25" />
+        <span className="text-[8px] font-mono uppercase tracking-[0.3em] text-white/60">Предзаказ</span>
+        <div className="flex-1 h-px bg-white/25" />
+      </div>
+
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-mono text-white/70 uppercase tracking-widest">
+          {campaign.productCount}&nbsp;{campaign.productCount === 1 ? "товар" : campaign.productCount < 5 ? "товара" : "товаров"}
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.18em] px-3.5 py-1.5 rounded-full border border-white/40 text-white group-hover:border-white group-hover:bg-white/10 transition-all duration-300">
+          Смотреть <ArrowRight className="w-2.5 h-2.5" />
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export default function ConceptPage() {
@@ -685,6 +727,268 @@ export default function ConceptPage() {
                       </span>
                     </div>
                   </div>
+                </Link>
+              ) : c.cardStyle === "cassette" ? (
+                /* ── Кассета (микстейп) ── */
+                <Link
+                  key={c.slug}
+                  href={`/concept/${c.slug}`}
+                  className="cassette-card group flex flex-col items-center gap-5 sm:gap-6 cursor-pointer w-full sm:w-auto"
+                  data-testid={`card-campaign-${c.slug}`}
+                >
+                  <div className="relative w-[76vw] sm:w-[340px] lg:w-[400px]" style={{ maxWidth: 400, aspectRatio: "100/64" }}>
+
+                    {/* Свечение */}
+                    <div
+                      className="absolute pointer-events-none"
+                      style={{
+                        inset: -24,
+                        background: "radial-gradient(circle, rgba(220,200,180,0.22) 0%, rgba(160,130,110,0.10) 50%, transparent 72%)",
+                        filter: "blur(20px)",
+                      }}
+                    />
+
+                    {/* Корпус кассеты */}
+                    <div
+                      className="absolute inset-0 overflow-hidden transition-transform duration-500 group-hover:-translate-y-1"
+                      style={{
+                        borderRadius: 12,
+                        background: "linear-gradient(160deg, #23232a 0%, #131317 55%, #0a0a0d 100%)",
+                        boxShadow: "0 24px 60px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.07), inset 0 1px 0 rgba(255,255,255,0.06)",
+                      }}
+                    >
+                      {/* Этикетка с обложкой */}
+                      <div
+                        className="absolute overflow-hidden"
+                        style={{
+                          top: "9%",
+                          left: "5%",
+                          right: "5%",
+                          height: "56%",
+                          borderRadius: 5,
+                          boxShadow: "0 2px 10px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.08)",
+                        }}
+                      >
+                        {c.coverImage ? (
+                          <img
+                            src={c.coverImage}
+                            alt={c.title}
+                            className="absolute inset-0 w-full h-full object-cover"
+                            style={{ filter: "saturate(1.05) brightness(1.03)" }}
+                            draggable="false"
+                          />
+                        ) : (
+                          <div className="absolute inset-0 bg-zinc-900" />
+                        )}
+
+                        {/* Цветная полоса лейбла */}
+                        <div
+                          className="absolute top-0 left-0 right-0"
+                          style={{ height: "16%", background: "linear-gradient(to right, rgba(255,255,255,0.9) 0 34%, rgba(198,40,40,0.9) 34% 67%, rgba(255,255,255,0.9) 67% 100%)" }}
+                        />
+
+                        {/* Подпись лейбла */}
+                        <div
+                          className="absolute bottom-0 left-0 right-0 flex items-baseline justify-between px-2 py-1"
+                          style={{ background: "linear-gradient(to top, rgba(0,0,0,0.8), transparent)" }}
+                        >
+                          <span className="text-[7px] font-mono uppercase tracking-[0.24em] text-white/85">Side A</span>
+                          <span className="text-[7px] font-mono uppercase tracking-[0.2em] text-white/60">BOOOMERANGS</span>
+                        </div>
+                      </div>
+
+                      {/* Окна катушек */}
+                      {["28%", "72%"].map((left) => (
+                        <div
+                          key={left}
+                          className="absolute"
+                          style={{ left, bottom: "10%", transform: "translateX(-50%)", width: "21%", aspectRatio: "1/1" }}
+                        >
+                          <div
+                            className="absolute inset-0 rounded-full"
+                            style={{ background: "radial-gradient(circle, #1d1d22 0%, #070708 72%)", boxShadow: "inset 0 2px 6px rgba(0,0,0,0.9), inset 0 0 0 2px rgba(255,255,255,0.06)" }}
+                          />
+                          <div
+                            className="absolute inset-0 rounded-full"
+                            style={{ background: "conic-gradient(from 0deg, rgba(228,222,210,0.75) 0deg 10deg, transparent 10deg 60deg)" }}
+                          />
+                          <div
+                            className="absolute rounded-full"
+                            style={{ width: "34%", height: "34%", top: "50%", left: "50%", transform: "translate(-50%,-50%)", background: "radial-gradient(circle, #232329, #08080a)", boxShadow: "0 0 0 1px rgba(255,255,255,0.1)" }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Наклейка */}
+                    {c.badgeImage && (
+                      <div
+                        className="absolute z-20 pointer-events-none"
+                        style={{
+                          bottom: -18,
+                          right: -14,
+                          width: "38%",
+                          filter: "drop-shadow(0 8px 24px rgba(0,0,0,0.7))",
+                          transform: "rotate(5deg)",
+                        }}
+                      >
+                        <div style={{ background: "#fff", borderRadius: 5, padding: 4, boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.08)" }}>
+                          <img
+                            src={c.badgeImage}
+                            alt=""
+                            draggable={false}
+                            style={{ width: "100%", display: "block", borderRadius: 3, objectFit: "cover", aspectRatio: "3/2" }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Бейдж */}
+                    <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-20">
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[10px] font-mono tracking-[0.15em] uppercase px-3 py-1.5 rounded-full whitespace-nowrap"
+                        style={{
+                          background: "rgba(8,8,12,0.92)",
+                          border: "1px solid rgba(255,255,255,0.18)",
+                          backdropFilter: "blur(8px)",
+                          color: "rgba(255,255,255,0.95)",
+                          boxShadow: "0 0 12px rgba(74,222,128,0.2)",
+                        }}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse shrink-0" />
+                        Предзаказ
+                      </span>
+                    </div>
+                  </div>
+
+                  <CampaignCardFooter campaign={c} className="w-[76vw] sm:w-[340px] lg:w-[400px]" />
+                </Link>
+              ) : c.cardStyle === "sticker" ? (
+                /* ── Стикер-лист (мерч) ── */
+                <Link
+                  key={c.slug}
+                  href={`/concept/${c.slug}`}
+                  className="sticker-card group flex flex-col items-center gap-5 sm:gap-6 cursor-pointer w-full sm:w-auto"
+                  data-testid={`card-campaign-${c.slug}`}
+                >
+                  <div className="relative w-[72vw] sm:w-[320px] lg:w-[380px]" style={{ maxWidth: 380, aspectRatio: "1/1" }}>
+
+                    {/* Свечение */}
+                    <div
+                      className="absolute pointer-events-none"
+                      style={{
+                        inset: -24,
+                        background: "radial-gradient(circle, rgba(220,200,180,0.20) 0%, rgba(160,130,110,0.10) 50%, transparent 72%)",
+                        filter: "blur(20px)",
+                      }}
+                    />
+
+                    {/* Лист наклеек */}
+                    <div
+                      className="absolute inset-0 overflow-hidden"
+                      style={{
+                        borderRadius: 14,
+                        background: "linear-gradient(160deg, #17171b 0%, #0b0b0e 70%)",
+                        boxShadow: "0 24px 60px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.06), inset 0 1px 0 rgba(255,255,255,0.05)",
+                      }}
+                    >
+                      {/* Точки-подложка */}
+                      <div
+                        className="absolute inset-0"
+                        style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.055) 1px, transparent 1px)", backgroundSize: "18px 18px" }}
+                      />
+
+                      {/* Главный стикер — обложка */}
+                      <div
+                        className="absolute"
+                        style={{
+                          top: "11%",
+                          left: "8%",
+                          width: "64%",
+                          transform: "rotate(-3deg)",
+                          background: "#fff",
+                          borderRadius: 12,
+                          padding: 7,
+                          boxShadow: "0 14px 34px rgba(0,0,0,0.7)",
+                        }}
+                      >
+                        <div className="relative overflow-hidden" style={{ aspectRatio: "1/1", borderRadius: 7, background: "#101014" }}>
+                          {c.coverImage ? (
+                            <img
+                              src={c.coverImage}
+                              alt={c.title}
+                              className="absolute inset-0 w-full h-full object-cover"
+                              style={{ filter: "saturate(1.08) brightness(1.04)" }}
+                              draggable="false"
+                            />
+                          ) : (
+                            <div className="absolute inset-0 bg-zinc-900" />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Стикер с логотипом/билетом */}
+                      {c.badgeImage && (
+                        <div
+                          className="absolute"
+                          style={{
+                            bottom: "12%",
+                            right: "7%",
+                            width: "44%",
+                            transform: "rotate(7deg)",
+                            background: "#fff",
+                            borderRadius: 10,
+                            padding: 5,
+                            boxShadow: "0 12px 30px rgba(0,0,0,0.7)",
+                          }}
+                        >
+                          <img
+                            src={c.badgeImage}
+                            alt=""
+                            draggable={false}
+                            style={{ width: "100%", display: "block", borderRadius: 5, objectFit: "cover", aspectRatio: "3/2" }}
+                          />
+                        </div>
+                      )}
+
+                      {/* Круглый стикер бренда */}
+                      <div
+                        className="absolute flex items-center justify-center"
+                        style={{
+                          top: "9%",
+                          right: "8%",
+                          width: "26%",
+                          aspectRatio: "1/1",
+                          borderRadius: "50%",
+                          background: "radial-gradient(circle at 35% 30%, #ffffff 0%, #e8e4dc 70%, #cfc8bc 100%)",
+                          transform: "rotate(-8deg)",
+                          boxShadow: "0 10px 24px rgba(0,0,0,0.6)",
+                          padding: 6,
+                        }}
+                      >
+                        <img src="/images/boomerangs-logo.webp" alt="" className="w-full h-full object-contain" draggable="false" />
+                      </div>
+                    </div>
+
+                    {/* Бейдж */}
+                    <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-20">
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[10px] font-mono tracking-[0.15em] uppercase px-3 py-1.5 rounded-full whitespace-nowrap"
+                        style={{
+                          background: "rgba(8,8,12,0.92)",
+                          border: "1px solid rgba(255,255,255,0.18)",
+                          backdropFilter: "blur(8px)",
+                          color: "rgba(255,255,255,0.95)",
+                          boxShadow: "0 0 12px rgba(74,222,128,0.2)",
+                        }}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse shrink-0" />
+                        Предзаказ
+                      </span>
+                    </div>
+                  </div>
+
+                  <CampaignCardFooter campaign={c} />
                 </Link>
               ) : (
                 /* ── Виниловая пластинка (стиль по умолчанию) ── */

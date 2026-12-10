@@ -569,7 +569,13 @@ export function registerAdminProductsRoutes(
       }
       if (imageUrl !== undefined) updateData.imageUrl = imageUrl;
       
+      const prevSlug = typeof (product as any)?.slug === "string" ? (product as any).slug : "";
+      const nextSlug = typeof (updateData as any).slug === "string" ? (updateData as any).slug : "";
       await storage.updateProduct(id, updateData);
+      // Адрес товара изменился → старый URL должен отдавать 301, а не 404.
+      if (prevSlug && nextSlug && prevSlug !== nextSlug) {
+        storage.addProductSlugRedirect(prevSlug, nextSlug).catch(() => {});
+      }
       storage.clearCache();
       const updated = await storage.getProduct(id);
       

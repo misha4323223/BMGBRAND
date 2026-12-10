@@ -2014,6 +2014,7 @@ export default function Admin() {
         isActive: true,
         allowForWholesale: false,
         appOnly: false,
+        preorderOnly: false,
         startsAt: "",
         expiresAt: "",
         applicableCategories: "",
@@ -2128,6 +2129,7 @@ export default function Admin() {
     isActive: true,
     allowForWholesale: false,
     appOnly: false,
+    preorderOnly: false,
     startsAt: "",
     expiresAt: "",
     applicableCategories: "",
@@ -2145,6 +2147,7 @@ export default function Admin() {
       isActive: true,
       allowForWholesale: false,
       appOnly: false,
+      preorderOnly: false,
       startsAt: "",
       expiresAt: "",
       applicableCategories: "",
@@ -2178,6 +2181,7 @@ export default function Admin() {
       isActive: promo.isActive !== false,
       allowForWholesale: !!promo.allowForWholesale,
       appOnly: !!promo.appOnly,
+      preorderOnly: !!promo.preorderOnly,
       startsAt: fmtDate(promo.startsAt),
       expiresAt: fmtDate(promo.expiresAt),
       applicableCategories: cats.join(", "),
@@ -3621,6 +3625,17 @@ export default function Admin() {
                   </div>
                   <div className="flex items-center gap-3 py-1">
                     <Checkbox
+                      id="promo-preorder-only"
+                      checked={newPromo.preorderOnly}
+                      onCheckedChange={(v) => setNewPromo({...newPromo, preorderOnly: !!v})}
+                      className="border-zinc-500"
+                    />
+                    <label htmlFor="promo-preorder-only" className="text-sm text-zinc-300 cursor-pointer select-none">
+                      Только для розничных предзаказов
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-3 py-1">
+                    <Checkbox
                       id="promo-is-active"
                       checked={newPromo.isActive}
                       onCheckedChange={(v) => setNewPromo({...newPromo, isActive: !!v})}
@@ -3798,6 +3813,9 @@ export default function Admin() {
                             )}
                             {promo.appOnly && (
                               <span className="text-xs bg-emerald-600/30 text-emerald-300 border border-emerald-600/40 px-1.5 py-0.5 rounded">Приложение</span>
+                            )}
+                            {promo.preorderOnly && (
+                              <span className="text-xs bg-amber-600/30 text-amber-300 border border-amber-600/40 px-1.5 py-0.5 rounded">Предзаказ</span>
                             )}
                             {isExpired && (
                               <span className="text-xs bg-red-500/30 text-red-300 border border-red-500/40 px-1.5 py-0.5 rounded">Просрочен</span>
@@ -15020,6 +15038,20 @@ export default function Admin() {
   );
 }
 
+/** Стили карточки кампании на /concept. Список один для формы кампании. */
+const CARD_STYLE_OPTIONS = [
+  { value: "vinyl", icon: "🎵", label: "Пластинка", hint: "Для артистов" },
+  { value: "poster", icon: "🎪", label: "Постер", hint: "Для фестивалей" },
+  { value: "cassette", icon: "📼", label: "Кассета", hint: "Для микстейпов" },
+  { value: "sticker", icon: "🏷️", label: "Стикер-лист", hint: "Для мерча" },
+] as const;
+
+type CardStyle = (typeof CARD_STYLE_OPTIONS)[number]["value"];
+
+function normalizeCardStyle(value: unknown): CardStyle {
+  return CARD_STYLE_OPTIONS.some((opt) => opt.value === value) ? (value as CardStyle) : "vinyl";
+}
+
 function AdminPreordersTab({ apiKey }: { apiKey: string }) {
   const { toast } = useToast();
   const [subTab, setSubTab] = useState<"products" | "customers" | "wholesale" | "pickup" | "campaigns">("products");
@@ -15028,7 +15060,7 @@ function AdminPreordersTab({ apiKey }: { apiKey: string }) {
   // Campaigns state
   const [showCampaignForm, setShowCampaignForm] = useState(false);
   const [editingCampaignSlug, setEditingCampaignSlug] = useState<string | null>(null);
-  const [campaignForm, setCampaignForm] = useState({ slug: "", title: "", subtitle: "", description: "", heroImage: "", heroImageMobile: "", badgeImage: "", coverImage: "", logoUrl: "", showBoomLogo: true, seoTitle: "", seoDescription: "", visible: true, cardStyle: "vinyl" as "vinyl" | "poster" });
+  const [campaignForm, setCampaignForm] = useState({ slug: "", title: "", subtitle: "", description: "", heroImage: "", heroImageMobile: "", badgeImage: "", coverImage: "", logoUrl: "", showBoomLogo: true, seoTitle: "", seoDescription: "", visible: true, cardStyle: "vinyl" as CardStyle });
   const [savingCampaign, setSavingCampaign] = useState(false);
   const [deletingCampaignSlug, setDeletingCampaignSlug] = useState<string | null>(null);
   const { data: adminCampaigns = [], isLoading: campaignsLoading, refetch: refetchCampaigns } = useQuery<any[]>({
@@ -16292,10 +16324,10 @@ function AdminPreordersTab({ apiKey }: { apiKey: string }) {
                   hint="800×1067 px, соотношение 3:4 (вертикальное), JPEG/WebP до 200 KB"
                 />
               </div>
-              {campaignForm.cardStyle === "poster" && (
+              {campaignForm.cardStyle !== "vinyl" && (
                 <div>
                   <label className="text-xs text-muted-foreground block mb-1">
-                    Обложка карточки <span className="text-white/40">(постер)</span>
+                    Обложка карточки <span className="text-white/40">(постер, кассета, стикер)</span>
                   </label>
                   <p className="text-[10px] text-muted-foreground mb-1.5">Главное изображение на карточке предзаказа в списке. Квадрат или близко к нему, JPG/WebP до 300 KB.</p>
                   <ImageUploadField
@@ -16353,11 +16385,11 @@ function AdminPreordersTab({ apiKey }: { apiKey: string }) {
               </div>
               <div>
                 <label className="text-xs text-muted-foreground block mb-2">Стиль карточки на главной странице предзаказа</label>
-                <div className="flex gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setCampaignForm(f => ({ ...f, cardStyle: "vinyl" }))}
-                    className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-md border text-xs transition-all ${campaignForm.cardStyle === "vinyl" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-muted-foreground"}`}
+                    className={`flex flex-col items-center gap-1.5 p-3 rounded-md border text-xs transition-all ${campaignForm.cardStyle === "vinyl" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-muted-foreground"}`}
                   >
                     <span className="text-xl">🎵</span>
                     <span className="font-medium">Пластинка</span>
@@ -16366,11 +16398,31 @@ function AdminPreordersTab({ apiKey }: { apiKey: string }) {
                   <button
                     type="button"
                     onClick={() => setCampaignForm(f => ({ ...f, cardStyle: "poster" }))}
-                    className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-md border text-xs transition-all ${campaignForm.cardStyle === "poster" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-muted-foreground"}`}
+                    className={`flex flex-col items-center gap-1.5 p-3 rounded-md border text-xs transition-all ${campaignForm.cardStyle === "poster" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-muted-foreground"}`}
                   >
                     <span className="text-xl">🎪</span>
                     <span className="font-medium">Постер</span>
                     <span className="text-[10px] opacity-70">Для фестивалей</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCampaignForm(f => ({ ...f, cardStyle: "cassette" }))}
+                    className={`flex flex-col items-center gap-1.5 p-3 rounded-md border text-xs transition-all ${campaignForm.cardStyle === "cassette" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-muted-foreground"}`}
+                    data-testid="button-card-style-cassette"
+                  >
+                    <span className="text-xl">📼</span>
+                    <span className="font-medium">Кассета</span>
+                    <span className="text-[10px] opacity-70">Для микстейпов</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCampaignForm(f => ({ ...f, cardStyle: "sticker" }))}
+                    className={`flex flex-col items-center gap-1.5 p-3 rounded-md border text-xs transition-all ${campaignForm.cardStyle === "sticker" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-muted-foreground"}`}
+                    data-testid="button-card-style-sticker"
+                  >
+                    <span className="text-xl">🏷️</span>
+                    <span className="font-medium">Стикер-лист</span>
+                    <span className="text-[10px] opacity-70">Для мерча</span>
                   </button>
                 </div>
               </div>
@@ -16442,7 +16494,7 @@ function AdminPreordersTab({ apiKey }: { apiKey: string }) {
                         variant="outline"
                         onClick={() => {
                           setEditingCampaignSlug(c.slug);
-                          setCampaignForm({ slug: c.slug, title: c.title || "", subtitle: c.subtitle || "", description: c.description || "", heroImage: c.heroImage || "", heroImageMobile: c.heroImageMobile || "", badgeImage: c.badgeImage || "", coverImage: c.dedicatedCoverImage || "", logoUrl: c.logoUrl || "", showBoomLogo: c.showBoomLogo !== false, seoTitle: c.seoTitle || "", seoDescription: c.seoDescription || "", visible: c.visible, cardStyle: c.cardStyle === "poster" ? "poster" : "vinyl" });
+                          setCampaignForm({ slug: c.slug, title: c.title || "", subtitle: c.subtitle || "", description: c.description || "", heroImage: c.heroImage || "", heroImageMobile: c.heroImageMobile || "", badgeImage: c.badgeImage || "", coverImage: c.dedicatedCoverImage || "", logoUrl: c.logoUrl || "", showBoomLogo: c.showBoomLogo !== false, seoTitle: c.seoTitle || "", seoDescription: c.seoDescription || "", visible: c.visible, cardStyle: normalizeCardStyle(c.cardStyle) });
                           setShowCampaignForm(true);
                         }}
                       >

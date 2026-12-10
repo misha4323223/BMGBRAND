@@ -12,6 +12,8 @@
  * через `productExists` (тёплый кэш, без запросов в YDB).
  */
 
+import { MERCH_LANDING_SLUGS } from "../../shared/merch-landings";
+
 export type LegacyDecision =
   | { status: 301; target: string; reason: string }
   | { status: 410; reason: string };
@@ -54,6 +56,9 @@ export const LEGACY_FLAT_REDIRECTS: Record<string, string> = {
   "sportivnye-34-39-2": "/products/socks",
   // Опечатка-сирота: подкатегория называется /t-shirts.
   "t-shirt": "/t-shirts",
+  // SALE-подкатегория «Худи» — пустая страница без товаров и дубль раздела
+  // «Худи». Оставляем один адрес /hoodies.
+  hoodie: "/hoodies",
 };
 
 /** Первая часть slug'а товара → ближайший живой раздел каталога. */
@@ -103,6 +108,10 @@ const WP_CATEGORY_MAP: Record<string, string> = {
   merch: "/products/merch",
   sale: "/products/sale",
   rasprodazha: "/products/sale",
+  // Современные слаги тоже встречались в старых адресах /catalog/<slug>.
+  socks: "/products/socks",
+  clothing: "/products/clothing",
+  accessories: "/products/accessories",
   "dikaya-myata": "/dikaya-myata",
 };
 
@@ -171,6 +180,8 @@ function isCmsJunk(lower: string): boolean {
 export function resolveLegacyUrl(
   pathname: string,
   productExists: ProductExists,
+  /** Старый slug товара → действующий (история переименований). */
+  slugAlias?: (slug: string) => string | null,
 ): LegacyDecision | null {
   if (!pathname || !pathname.startsWith("/")) return null;
   // Вызывающие могут передать путь вместе с query/hash — работаем только с путём.
@@ -181,6 +192,23 @@ export function resolveLegacyUrl(
   const path = decoded.replace(/\/+$/, "");
   if (!path) return null;
   const lower = path.toLowerCase();
+
+  // Посадочные страницы «Мерч на заказ» — живые страницы, легаси-правила их не
+  // перехватывают. Иначе /noski-na-zakaz уходил 301 на /products/socks по
+  // префиксу «noski», хотя страница жива и стоит в sitemap.
+  if ((MERCH_LANDING_SLUGS as readonly string[]).includes(lower.slice(1))) return null;
+
+  // Старый вход CMS и старый каталог: 301 на живую страницу вместо 404.
+  if (lower === "/index.php" || lower === "/index.html") {
+    return { status: 301, target: "/", reason: "cms-index" };
+  }
+  if (lower === "/catalog") {
+    return { status: 301, target: "/products", reason: "legacy-catalog" };
+  }
+  if (lower.startsWith("/catalog/")) {
+    const seg = lower.slice("/catalog/".length).split("/")[0] || "";
+    return { status: 301, target: WP_CATEGORY_MAP[seg] || "/products", reason: "legacy-catalog" };
+  }
 
   if (isCmsJunk(lower)) return { status: 410, reason: "cms-junk" };
   if (NUMERIC_ID_RE.test(lower)) return { status: 410, reason: "numeric-id" };
@@ -232,6 +260,14 @@ export function resolveLegacyUrl(
   // Живой товар (в том числе временно скрытый) не трогаем: у скрытого свой
   // ответ 404 «нет в наличии», иначе мы бы увели Google с вернувшегося товара.
   if (productExists(rawSlug)) return null;
+
+  // Товар переименовали: старый slug → 301 на действующий адрес, а не 404.
+  if (slugAlias) {
+    const nextSlug = slugAlias(rawSlug);
+    if (nextSlug && nextSlug !== rawSlug) {
+      return { status: 301, target: `/${nextSlug}`, reason: "slug-history" };
+    }
+  }
 
   // Грязный слаг / размерный хвост / клон -2…-9 → живой товар.
   for (const candidate of slugCandidates(rawSlug)) {

@@ -2,7 +2,7 @@ import express, { type Express } from "express";
 import { logError, logWarn } from "./logger";
 import fs from "fs";
 import path from "path";
-import { getCachedLcpImageUrls, getCachedProductImageBySlug, getCachedProductMetaBySlug, getCachedRatingByProductId, getCachedProductsByCategory, getCachedAllVisibleProducts, getCachedProductsForRecommendations, getCachedHeroData, getCachedArtistHeroImage, getCachedRawPageSettings, ensurePageSettingsCached } from "./storage";
+import { getCachedLcpImageUrls, getCachedProductImageBySlug, getCachedProductMetaBySlug, getCachedProductSlugAlias, getCachedRatingByProductId, getCachedProductsByCategory, getCachedAllVisibleProducts, getCachedProductsForRecommendations, getCachedHeroData, getCachedArtistHeroImage, getCachedRawPageSettings, ensurePageSettingsCached } from "./storage";
 import { groupFaqItems, normalizeFaqItems, type FaqItem } from "@shared/faq";
 
 // Admin-editable SEO overrides (page_settings, pageName="seo").
@@ -874,7 +874,11 @@ export function serveStatic(app: Express) {
 
     // Легаси-адреса старого сайта и технические варианты slug'ов: один 301
     // на живую страницу либо 410. Тот же резолвер, что в bot-ssr.
-    const legacyDecision = resolveLegacyUrl(cleanUrl, (slug) => !!getCachedProductMetaBySlug(slug));
+    const legacyDecision = resolveLegacyUrl(
+      cleanUrl,
+      (slug) => !!getCachedProductMetaBySlug(slug),
+      getCachedProductSlugAlias,
+    );
     if (legacyDecision) {
       if (legacyDecision.status === 301) {
         return res.redirect(301, legacyDecision.target);

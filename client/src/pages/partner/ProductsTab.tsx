@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { fetchAllProducts } from "@/lib/fetch-all-products";
 import { Loader2, Search, Package, Info, Copy, Link as LinkIcon } from "lucide-react";
 import type { Product, CategoryConfig } from "@shared/schema";
 
@@ -32,11 +33,7 @@ export function PartnerProductsTab({ partnerSlug }: PartnerProductsTabProps) {
 
   const productsQuery = useQuery<{ products: Product[] }>({
     queryKey: ["/api/products", "partner-select"],
-    queryFn: async () => {
-      const res = await fetch(`/api/products?limit=5000`);
-      if (!res.ok) throw new Error("Не удалось загрузить товары");
-      return res.json();
-    },
+    queryFn: () => fetchAllProducts(),
     enabled: showProducts,
     staleTime: 5 * 60 * 1000,
   });

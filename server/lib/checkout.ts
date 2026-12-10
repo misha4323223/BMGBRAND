@@ -29,10 +29,54 @@ export function selectPromoEligibleItems<T extends PromoItem>(items: T[]): T[] {
   return items.filter((it) => !isItemDiscounted(it));
 }
 
-/** Сумма позиций, к которым промокод может примениться (без товаров со своей скидкой). */
-export function computePromoEligibleSubtotal(items: PromoItem[]): number {
+/**
+ * Категории промокода: JSON-строка или массив → список в нижнем регистре.
+ * Пусто/мусор → null (значит, код действует на весь заказ).
+ */
+export function normalizePromoCategories(raw: unknown): string[] | null {
+  let value: unknown = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(value)) return null;
+  const categories = value
+    .filter((c): c is string => typeof c === "string")
+    .map((c) => c.toLowerCase().trim())
+    .filter(Boolean);
+  return categories.length > 0 ? categories : null;
+}
+
+/** Товар входит в категории промокода (категория, подкатегория или доп. категория). */
+export function itemMatchesPromoCategories(item: PromoItem, categories: string[] | null): boolean {
+  if (!categories || categories.length === 0) return true;
+  const p = item.product as any;
+  if (!p) return false;
+  const addl: any[] = Array.isArray(p.additionalCategories) ? p.additionalCategories : [];
+  const fields: unknown[] = [
+    p.category,
+    p.subcategory,
+    ...addl.flatMap((ac) => [ac?.category, ac?.subcategory]),
+  ];
+  return fields.some(
+    (f) => typeof f === "string" && categories.includes(f.toLowerCase().trim()),
+  );
+}
+
+/**
+ * Сумма позиций, к которым промокод может примениться (без товаров со своей
+ * скидкой и, если заданы категории, только по этим категориям).
+ */
+export function computePromoEligibleSubtotal(
+  items: PromoItem[],
+  categories: string[] | null = null,
+): number {
   return items.reduce((sum, it) => {
     if (isItemDiscounted(it)) return sum;
+    if (!itemMatchesPromoCategories(it, categories)) return sum;
     return sum + it.price * it.quantity;
   }, 0);
 }

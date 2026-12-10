@@ -174,7 +174,6 @@ describe("resolveLegacyUrl: не вмешивается в живые адрес
     "/hoodies",
     // Живые разделы, которые нельзя перехватывать (проверено на боевом сайте).
     "/longsliv",
-    "/hoodie",
     "/@goodtimes",
     "/blog/5",
     "/api/products",
@@ -185,6 +184,53 @@ describe("resolveLegacyUrl: не вмешивается в живые адрес
 
   it("неизвестный плоский слаг без префикса остаётся обычному роутингу", () => {
     expect(resolveLegacyUrl("/nonexistent-slug-xyz", none)).toBeNull();
+  });
+});
+
+describe("resolveLegacyUrl: посадочные «Мерч на заказ»", () => {
+  it("живая посадочная /noski-na-zakaz не уходит в /products/socks по префиксу", () => {
+    expect(resolveLegacyUrl("/noski-na-zakaz", none)).toBeNull();
+    expect(resolveLegacyUrl("/futbolki-na-zakaz", none)).toBeNull();
+    expect(resolveLegacyUrl("/khudi-na-zakaz", none)).toBeNull();
+  });
+});
+
+describe("resolveLegacyUrl: история переименований товара", () => {
+  it("старый slug уводит 301 на действующий адрес", () => {
+    expectRedirect(
+      resolveLegacyUrl("/hudi-staryj-adres", none, (s) => (s === "hudi-staryj-adres" ? "hudi-novyj-adres" : null)),
+      "/hudi-novyj-adres",
+    );
+  });
+
+  it("живой товар важнее истории", () => {
+    expect(
+      resolveLegacyUrl("/hudi-staryj-adres", live("hudi-staryj-adres"), () => "hudi-novyj-adres"),
+    ).toBeNull();
+  });
+
+  it("без истории и без известного префикса — обычный роутинг", () => {
+    expect(resolveLegacyUrl("/neizvestnyj-tovar-xyz", none, () => null)).toBeNull();
+  });
+});
+
+describe("resolveLegacyUrl: SALE-подкатегория «Худи»", () => {
+  it("/hoodie уводит на единственный раздел /hoodies", () => {
+    expectRedirect(resolveLegacyUrl("/hoodie", none), "/hoodies");
+  });
+});
+
+describe("resolveLegacyUrl: старый вход CMS и каталог", () => {
+  it("/index.php и /index.html ведут на главную", () => {
+    expectRedirect(resolveLegacyUrl("/index.php", none), "/");
+    expectRedirect(resolveLegacyUrl("/index.html", none), "/");
+  });
+
+  it("/catalog и /catalog/:cat ведут в каталог, а не в 404", () => {
+    expectRedirect(resolveLegacyUrl("/catalog", none), "/products");
+    expectRedirect(resolveLegacyUrl("/catalog/socks", none), "/products/socks");
+    expectRedirect(resolveLegacyUrl("/catalog/odezhda", none), "/products/clothing");
+    expectRedirect(resolveLegacyUrl("/catalog/unknown-section", none), "/products");
   });
 });
 

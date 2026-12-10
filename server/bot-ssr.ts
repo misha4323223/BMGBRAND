@@ -20,6 +20,7 @@ import crypto from "node:crypto";
 import { groupFaqItems, normalizeFaqItems, type FaqItem } from "@shared/faq";
 import {
   getCachedProductMetaBySlug,
+  getCachedProductSlugAlias,
   getCachedDeletedSlugs,
   getCachedProductsByCategory,
   getCachedAllVisibleProducts,
@@ -2811,7 +2812,11 @@ export async function botSsrMiddleware(req: Request, res: Response, next: NextFu
   // Легаси-адреса старого сайта (WooCommerce/Tilda, плоские разделы) и
   // технические варианты slug'ов товаров: один 301 на живую страницу либо 410.
   // Резолвер общий со static.ts — server/lib/legacy-urls.ts.
-  const legacyDecision = resolveLegacyUrl(reqPath, (slug) => !!getCachedProductMetaBySlug(slug));
+  const legacyDecision = resolveLegacyUrl(
+    reqPath,
+    (slug) => !!getCachedProductMetaBySlug(slug),
+    getCachedProductSlugAlias,
+  );
   if (legacyDecision) {
     if (legacyDecision.status === 301) {
       res.redirect(301, legacyDecision.target);
@@ -3054,11 +3059,16 @@ export async function botSsrMiddleware(req: Request, res: Response, next: NextFu
           const hiddenMeta = getCachedProductMetaBySlug(slug);
           if (hiddenMeta) {
             // Product exists in DB but is hidden (e.g. out of stock) — tell bots it's temporarily gone
+            // Товар временно недоступен (скрыт, нет остатков, вернётся после
+            // поставки). 404 заставлял Google выбросить карточку; 503 — «временно»,
+            // и робот возвращается позже, сохраняя URL в индексе.
             res.setHeader("X-Bot-SSR", "hidden-product");
             res.setHeader("Cache-Control", "no-store");
-            res.status(404).type("text/html").send(
-              `<!doctype html><html><head><title>404 Not Found</title></head>` +
-              `<body><h1>404 Not Found</h1><p>This product is temporarily unavailable.</p>` +
+            res.setHeader("Retry-After", "86400");
+            res.status(503).type("text/html").send(
+              `<!doctype html><html><head><title>503 Temporarily Unavailable</title>` +
+              `<meta name="robots" content="noindex"></head>` +
+              `<body><h1>Товар временно недоступен</h1><p>This product is temporarily unavailable.</p>` +
               `<p><a href="/">Back to store</a></p></body></html>`
             );
             return;
@@ -3112,11 +3122,16 @@ export async function botSsrMiddleware(req: Request, res: Response, next: NextFu
             }
           }
           if (dbHidden) {
+            // Товар временно недоступен (скрыт, нет остатков, вернётся после
+            // поставки). 404 заставлял Google выбросить карточку; 503 — «временно»,
+            // и робот возвращается позже, сохраняя URL в индексе.
             res.setHeader("X-Bot-SSR", "hidden-product");
             res.setHeader("Cache-Control", "no-store");
-            res.status(404).type("text/html").send(
-              `<!doctype html><html><head><title>404 Not Found</title></head>` +
-              `<body><h1>404 Not Found</h1><p>This product is temporarily unavailable.</p>` +
+            res.setHeader("Retry-After", "86400");
+            res.status(503).type("text/html").send(
+              `<!doctype html><html><head><title>503 Temporarily Unavailable</title>` +
+              `<meta name="robots" content="noindex"></head>` +
+              `<body><h1>Товар временно недоступен</h1><p>This product is temporarily unavailable.</p>` +
               `<p><a href="/">Back to store</a></p></body></html>`
             );
             return;

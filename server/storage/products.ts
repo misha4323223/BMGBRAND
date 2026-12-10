@@ -25,6 +25,7 @@ declare module "./core" {
     updateProduct(id: number, p: Partial<InsertProduct>): Promise<Product>;
     deleteProduct(id: number): Promise<boolean>;
     addDeletedProductSlug(slug: string): Promise<void>;
+    addProductSlugRedirect(oldSlug: string, newSlug: string): Promise<void>;
     deleteAllProducts(): Promise<number>;
     addThumbnailColumn(): Promise<{ success: boolean; message: string }>;
     addWholesalePriceColumn(): Promise<{ success: boolean; message: string }>;
@@ -939,6 +940,27 @@ DatabaseStorage.prototype.addDeletedProductSlug = async function (this: Database
       console.log(`[SEO] Recorded deleted product slug for 410: ${slug}`);
     } catch (err: any) {
       logError(`[SEO] Failed to record deleted slug ${slug}:`, err.message);
+    }
+  }
+;
+
+DatabaseStorage.prototype.addProductSlugRedirect = async function (this: DatabaseStorage, oldSlug: string, newSlug: string): Promise<void> {
+    if (!oldSlug || !newSlug || oldSlug === newSlug) return;
+    try {
+      const current = await this.getPageSettings("product_slug_history");
+      const map: Record<string, string> = current?.list?.map && typeof current.list.map === "object"
+        ? { ...current.list.map }
+        : {};
+      // Записи, которые уже вели на старый slug, переводим сразу на новый —
+      // иначе получится цепочка 301 → 301.
+      for (const [from, to] of Object.entries(map)) {
+        if (to === oldSlug) map[from] = newSlug;
+      }
+      map[oldSlug] = newSlug;
+      await this.setPageSectionSettings("product_slug_history", "list", { map });
+      console.log(`[SEO] Recorded product slug redirect: ${oldSlug} → ${newSlug}`);
+    } catch (err: any) {
+      logError(`[SEO] Failed to record slug redirect ${oldSlug} → ${newSlug}:`, err.message);
     }
   }
 ;

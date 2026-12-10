@@ -118,6 +118,15 @@ function LoadingFallback() {
   );
 }
 
+/** SALE-подкатегория «Худи» больше не отдельная страница: оставляем только /hoodies. */
+function LegacyHoodieRedirect() {
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    setLocation("/hoodies", { replace: true });
+  }, [setLocation]);
+  return null;
+}
+
 function Router() {
   return (
     <Suspense fallback={<LoadingFallback />}>
@@ -158,6 +167,7 @@ function Router() {
         <Route path="/terms" component={Terms} />
         <Route path="/privacy" component={Privacy} />
         <Route path="/care" component={Care} />
+        <Route path="/hoodie" component={LegacyHoodieRedirect} />
         <Route path="/order-success/:orderId" component={OrderSuccess} />
         <Route path="/order-failed/:orderId" component={OrderFailed} />
         <Route path="/links" component={Links} />

@@ -523,6 +523,32 @@ export function getCachedProductSlugById(id: number): string | null {
   return product ? ((product as any).slug || null) : null;
 }
 
+/**
+ * Старое имя товара → его действующий slug.
+ *
+ * Историю пишет админка при переименовании (`page_settings` →
+ * "product_slug_history", секция "list", поле `map`). Без неё старый адрес
+ * товара отдавал 404 и терял накопленный поисковый вес.
+ * Читаем только из тёплого кэша (как deleted_slugs), цепочки склеиваем до 5 шагов.
+ */
+export function getCachedProductSlugAlias(slug: string): string | null {
+  if (!slug) return null;
+  const data = pageSettingsCache.get("product_slug_history") as any;
+  const raw = data?.list?.map;
+  if (!raw || typeof raw !== "object") return null;
+  let current = String(slug);
+  const seen = new Set<string>([current]);
+  let moved = false;
+  for (let i = 0; i < 5; i++) {
+    const next = (raw as Record<string, unknown>)[current];
+    if (typeof next !== "string" || !next || seen.has(next)) break;
+    seen.add(next);
+    current = next;
+    moved = true;
+  }
+  return moved ? current : null;
+}
+
 // Returns the set of slugs that were permanently deleted from the catalog.
 // Used by bot-ssr to return HTTP 410 Gone for these URLs.
 export function getCachedDeletedSlugs(): Set<string> {

@@ -3,7 +3,7 @@
 // The single DatabaseStorage instance lives in core.ts; this file patches its
 // prototype so all `this.` calls (helpers, caches, cross-domain methods) work as before.
 import { driver } from "../db";
-import { logError } from "../logger";
+import { logError, logWarn } from "../logger";
 import type { PromoCode, InsertPromoCode } from "@shared/schema";
 import { DatabaseStorage } from "./core";
 import ydb from "ydb-sdk";
@@ -23,6 +23,28 @@ declare module "./core" {
     getPartnerPromoCode(partnerId: number): Promise<(PromoCode & { partnerId?: number }) | undefined>;
     setPartnerPromoCode(partnerId: number, code: string, discountPercent: number): Promise<PromoCode & { partnerId?: number }>;
     deletePartnerPromoCode(partnerId: number): Promise<void>;
+  }
+}
+
+/**
+ * Флаг «только для розничных предзаказов» пишем отдельным запросом.
+ * Колонка preorder_only появилась позже остальных, поэтому до вызова
+ * /api/migrate-bonus-tables её может не быть: промокод всё равно сохраняем,
+ * а в лог пишем предупреждение (иначе создание промокодов падало бы с 500).
+ */
+async function writePromoPreorderOnly(session: ydb.Session, id: number, value: boolean): Promise<void> {
+  try {
+    await session.executeQuery(
+      `DECLARE $id AS Uint64; DECLARE $po AS Bool; UPDATE promo_codes SET preorder_only = $po WHERE id = $id`,
+      {
+        '$id': ydb.TypedValues.uint64(id),
+        '$po': ydb.TypedValues.bool(value),
+      },
+    );
+  } catch (err: any) {
+    const message = String(err?.message || "");
+    if (!/Member not found|preorder_only|Unknown column/i.test(message)) throw err;
+    logWarn("[Promo] Колонка preorder_only не создана — выполните POST /api/migrate-bonus-tables");
   }
 }
 
@@ -311,6 +333,7 @@ DatabaseStorage.prototype.createPromoCode = async function (this: DatabaseStorag
         '$expires_at': expiresAt ? ydb.TypedValues.optional(ydb.TypedValues.datetime(expiresAt)) : ydb.TypedValues.optionalNull(ydb.Types.DATETIME),
         '$created_at': ydb.TypedValues.datetime(now),
       });
+      await writePromoPreorderOnly(session, id, promo.preorderOnly === true);
     });
     return { id, ...promo, code: promo.code.toUpperCase(), usedCount: 0, createdAt: now } as PromoCode;
   }
@@ -354,6 +377,11 @@ DatabaseStorage.prototype.updatePromoCode = async function (this: DatabaseStorag
       
       await this.safeQuery(async (session) => {
         await session.executeQuery(`${declares}\nUPDATE promo_codes SET ${setParts.join(', ')} WHERE id = $id`, params);
+      });
+    }
+    if (updates.preorderOnly !== undefined) {
+      await this.safeQuery(async (session) => {
+        await writePromoPreorderOnly(session, id, updates.preorderOnly === true);
       });
     }
     const updated = await this.getPromoCodes();

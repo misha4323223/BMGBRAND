@@ -612,7 +612,7 @@ async function seedDefaultLegalDocuments() {
         // кеш должен быть тёплым, иначе первый заказ после старта ждёт YDB.
         // blog_pages обязателен: без него SSR статей блога (/blog/{id}) не видит данные
         // и отдаёт роботам общую заглушку.
-        const criticalPages = ["home", "navbar", "footer", "artist_pages", "seo", "static_pages", "product_feature_templates", "deleted_slugs", "site_config", "checkout", "blog_pages"];
+        const criticalPages = ["home", "navbar", "footer", "artist_pages", "seo", "static_pages", "product_feature_templates", "deleted_slugs", "product_slug_history", "site_config", "checkout", "blog_pages"];
         for (const page of criticalPages) {
           try {
             await new Promise(resolve => setTimeout(resolve, 300));
