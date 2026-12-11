@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, RefreshCw, Lock, Search, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Image, MoveRight, MoreVertical, Settings, CheckSquare, Building2, Check, X, Users, Package, EyeOff, Eye, Gift, ShoppingCart, Clock, Truck, CreditCard, Ban, Star, Mail, TrendingUp, TrendingDown, Tag, Save, Plus, Pencil, Loader2, Layout, Type, ImageIcon, DollarSign, Upload, MessageSquare, Send, CheckCircle2, LogOut, Heart, Copy, Target, GripVertical, Bell, Phone, User, ChevronDown, ChevronRight, PlusCircle, MinusCircle, FileText, Ruler, Download, Music, Headphones, Play, Sparkles, Store } from "lucide-react";
+import { Trash2, RefreshCw, Lock, Search, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Image, MoveRight, MoreVertical, Settings, CheckSquare, Building2, Check, X, Users, Package, EyeOff, Eye, Gift, ShoppingCart, Clock, Truck, CreditCard, Ban, Star, Mail, TrendingUp, TrendingDown, Tag, Save, Plus, Pencil, Loader2, Layout, Type, ImageIcon, DollarSign, Upload, MessageSquare, Send, CheckCircle2, LogOut, Heart, Copy, Target, GripVertical, Bell, Phone, User, ChevronDown, ChevronRight, ChevronUp, PlusCircle, MinusCircle, FileText, Ruler, Download, Music, Headphones, Play, Sparkles, Store } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -15069,6 +15069,31 @@ function AdminPreordersTab({ apiKey }: { apiKey: string }) {
     enabled: !!apiKey,
   });
 
+  // Порядок товаров внутри коллаборации: список раскрывается в карточке кампании.
+  const [expandedOrderSlug, setExpandedOrderSlug] = useState<string | null>(null);
+  const [reorderingSlug, setReorderingSlug] = useState<string | null>(null);
+
+  const moveCampaignProduct = async (campaign: any, index: number, delta: number) => {
+    const current: any[] = Array.isArray(campaign.products) ? campaign.products : [];
+    const target = index + delta;
+    if (target < 0 || target >= current.length) return;
+    const ids = current.map((p) => String(p.id));
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    setReorderingSlug(campaign.slug);
+    try {
+      await adminFetch(`/api/admin/preorder/campaigns/${campaign.slug}/products/order`, apiKey, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      await refetchCampaigns();
+    } catch (e: any) {
+      toast({ title: "Ошибка", description: e?.message || "Не удалось сохранить порядок", variant: "destructive" });
+    } finally {
+      setReorderingSlug(null);
+    }
+  };
+
   const [wholesaleOrderSearch, setWholesaleOrderSearch] = useState("");
   const [wholesaleOrderStatusFilter, setWholesaleOrderStatusFilter] = useState<string>("all");
   const [wholesaleOrderTypeFilter, setWholesaleOrderTypeFilter] = useState<"all" | "preorder" | "order">("all");
@@ -16522,6 +16547,56 @@ function AdminPreordersTab({ apiKey }: { apiKey: string }) {
                       </Button>
                     </div>
                   </div>
+
+                  {Array.isArray(c.products) && c.products.length > 1 && (
+                    <div className="mt-3 border-t pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedOrderSlug(expandedOrderSlug === c.slug ? null : c.slug)}
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        {expandedOrderSlug === c.slug ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        Порядок товаров ({c.products.length})
+                      </button>
+
+                      {expandedOrderSlug === c.slug && (
+                        <div className="mt-2 space-y-1">
+                          <p className="text-[11px] text-muted-foreground">
+                            Первый товар в списке показывается первым на странице /concept/{c.slug}. Стрелки сохраняют сразу.
+                          </p>
+                          {c.products.map((p: any, idx: number) => (
+                            <div key={p.id} className="flex items-center gap-2 rounded-md border px-2 py-1.5">
+                              <span className="text-[10px] text-muted-foreground w-5 text-right shrink-0">{idx + 1}</span>
+                              {p.imageUrl
+                                ? <img src={p.imageUrl} alt="" className="w-8 h-8 rounded object-cover bg-muted shrink-0" />
+                                : <div className="w-8 h-8 rounded bg-muted shrink-0" />}
+                              <span className="text-xs flex-1 truncate">{p.name}</span>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 w-7 p-0"
+                                disabled={idx === 0 || reorderingSlug === c.slug}
+                                onClick={() => moveCampaignProduct(c, idx, -1)}
+                                aria-label="Выше в списке"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 w-7 p-0"
+                                disabled={idx === c.products.length - 1 || reorderingSlug === c.slug}
+                                onClick={() => moveCampaignProduct(c, idx, 1)}
+                                aria-label="Ниже в списке"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </Card>
               ))}
             </div>

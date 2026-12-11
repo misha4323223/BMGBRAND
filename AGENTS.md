@@ -267,6 +267,25 @@
   работают, но флаг не сохраняется: запись идёт отдельным UPDATE в `server/storage/promos.ts`,
   при отсутствии колонки — warning в лог (иначе создание промокодов падало бы с 500).
 
+## Порядок товаров в коллаборации предзаказа (2026-12-11)
+- Порядок задаёт админ: «Предзаказы» → «Коллаборации» → у карточки «Порядок товаров»
+  → стрелки ↑ ↓. Сохраняется сразу.
+- Хранение: `page_settings` page `concept_campaign_<slug>`, section `product_order`,
+  `{ ids: ["<id>"...] }` — БЕЗ новой колонки в `products`.
+- API: `POST /api/admin/preorder/campaigns/:slug/products/order` `{ ids }` (админ-ключ).
+  Принимает только полный список товаров этой группы без повторов.
+- Сортировка одна на всех: `shared/preorder-order.ts` (`sortPreorderProducts`,
+  `parsePreorderOrderIds`). Её используют `GET /api/preorder/campaigns` (поле
+  `productOrder`), клиентские `/concept` и `/concept/:slug`, `bot-ssr`
+  (`renderConceptIndex`, `renderConceptCampaign`) и админский список кампаний
+  (поле `products` в порядке показа). Сам `GET /api/preorder/products` не менялся.
+- Без сохранённого порядка вид прежний: id по убыванию (новые первыми). Товары,
+  добавленные позже, остаются после указанных.
+- Стартовый порядок «Дикая Мята» (худи → футболки → шапки → носки → упаковки)
+  задаёт `server/lib/preorder-order-seed.ts` при старте, только пока `product_order`
+  пуст (вызов в `server/index.ts` после прогрева товаров). Дальше порядок живёт в БД;
+  файл можно удалить, когда станет не нужен.
+
 ## Mailings / newsletter (new-products)
 - `server/new-products-notifier.ts` — РАССЫЛКА НОВИНОК идёт ПАЧКАМИ (batch), не одним потоком.
 - Кнопка «Отправить сейчас» в админке создаёт задание `newsletter_new_product_send_job`
@@ -275,7 +294,9 @@
 - Очередь товаров `newsletter_new_product_queue` чистится ТОЛЬКО в финале (`finalizeJob`),
   товары, добавленные во время рассылки, остаются на следующий дайджест.
 - Повторный клик «Отправить сейчас» игнорируется, пока задание активно (защита от дублей).
-- Лимит подписчиков: `getAllNewsletterSubscriptions()` = LIMIT 5000.
+- Лимит подписчиков: `getAllNewsletterSubscriptions()` = 1500. YDB `ExecuteDataQuery` отдаёт
+  максимум 1000 строк за запрос (флаг `truncated`), поэтому выборка идёт страницами по 1000
+  через keyset (`id < $last_id`), иначе из базы всегда приходило ровно 1000 подписчиков.
 - SMTP — Postbox (Яндекс). Авто-дайджест по дебаунсу (5ч/12ч) отключён: только ручной запуск.
 - Контейнерный таймаут: `.github/workflows/deploy.yml` `revision-execution-timeout: 600s`.
   Поэтому рассылка НИКОГДА не должна слать всех писем в одном HTTP-запросе.

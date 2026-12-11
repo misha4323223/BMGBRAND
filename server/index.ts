@@ -592,6 +592,14 @@ async function seedDefaultLegalDocuments() {
         } catch (err) {
           logError("[Warmup] Failed to preload products:", err);
         }
+        // Стартовый порядок товаров коллаборации (страницы /concept): пишется
+        // только пока порядок не задан в админке. Ошибка не мешает запуску.
+        try {
+          const { seedPreorderOrderDefaults } = await import("./lib/preorder-order-seed");
+          await seedPreorderOrderDefaults();
+        } catch (err: any) {
+          logWarn("[Warmup] Preorder order seed failed:", err?.message);
+        }
         try {
           const { buildCoPurchaseIndex } = await import("./recommendations");
           await buildCoPurchaseIndex(storage);

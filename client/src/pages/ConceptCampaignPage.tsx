@@ -10,6 +10,7 @@ import { DolyameWidget } from "@/components/DolyameWidget";
 import { usePreorderCart } from "@/context/PreorderCartContext";
 import { useToast } from "@/hooks/use-toast";
 import { useWholesalePrice } from "@/hooks/use-auth";
+import { parsePreorderOrderIds, sortPreorderProducts } from "@shared/preorder-order";
 
 interface PreorderProduct {
   id: number;
@@ -158,13 +159,16 @@ export default function ConceptCampaignPage() {
     queryKey: ["/api/preorder/products"],
   });
 
-  // Фильтруем только товары этой кампании
-  const products = allProducts?.filter((p) => p.preorderGroup === slug) ?? [];
-
   const { data: campaignSettings, isLoading: heroLoading } = useQuery<Record<string, any>>({
     queryKey: [`/api/page-settings/concept_campaign_${slug}`],
     enabled: !!slug,
   });
+
+  // Порядок задаётся в админке: вкладка «Коллаборации» → «Порядок товаров».
+  const products = sortPreorderProducts(
+    allProducts?.filter((p) => p.preorderGroup === slug) ?? [],
+    { [slug]: parsePreorderOrderIds(campaignSettings) },
+  );
 
   const hero = campaignSettings?.hero || {};
   const heroBannerDesktop: string = hero.heroImage || "";
@@ -400,7 +404,7 @@ export default function ConceptCampaignPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-8 gap-y-14 sm:gap-x-10 sm:gap-y-20">
-              {[...products].reverse().map((product, idx) => {
+              {products.map((product, idx) => {
                 const cardImages: string[] = product.images && product.images.length > 0
                   ? product.images
                   : [product.thumbnailUrl || product.imageUrl || ""].filter(Boolean);

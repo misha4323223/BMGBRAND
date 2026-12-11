@@ -38,6 +38,7 @@ import { getRecommendationsSync } from "./recommendations";
 import { findProductVariantsSync } from "./variant-matching";
 import { CATEGORIES, normalizeCategories, findCategoryBySubcategorySlug, findCategoryBySubSubcategorySlug, buildCategoryIndex, resolveProductCategoryPaths, sortProductCategoryPaths, GIFT_CARD_AMOUNTS } from "../shared/schema";
 import { buildProductJsonLd } from "../shared/product-jsonld";
+import { parsePreorderOrderIds, sortPreorderProducts } from "../shared/preorder-order";
 import { MERCH_LANDING_SLUGS, resolveMerchLanding, resolveMerchLandings } from "../shared/merch-landings";
 import { resolveBlogPostForSsr, parseBlogIndex, blogPageTitle, blogDescriptionFor, buildBlogPostJsonLd, buildBlogBreadcrumbJsonLd, type BlogPostForSsr } from "../shared/blog-post";
 import { sanitizeHtmlBlock } from "./lib/product-utils";
@@ -2027,7 +2028,10 @@ function renderConceptIndex(): string | null {
     // Пропускаем скрытые кампании (hero.visible === false)
     if (hero.visible === false) continue;
 
-    const groupProducts = preorderProducts.filter((p: any) => p.preorderGroup === slug);
+    const groupProducts = sortPreorderProducts(
+      preorderProducts.filter((p: any) => p.preorderGroup === slug),
+      { [slug]: parsePreorderOrderIds(settings) },
+    );
     const firstImg: string = (groupProducts[0] as any)?.imageUrl || (groupProducts[0] as any)?.thumbnailUrl || "";
     campaigns.push({
       slug,
@@ -2132,8 +2136,9 @@ function renderConceptCampaign(slug: string): string | null {
 
   // Собираем товары этой кампании из тёплого кэша
   const allProducts = getCachedProductsForRecommendations(2000);
-  const campaignProducts = allProducts.filter(
-    (p: any) => p.preorderEnabled && p.preorderGroup === slug
+  const campaignProducts = sortPreorderProducts(
+    allProducts.filter((p: any) => p.preorderEnabled && p.preorderGroup === slug),
+    { [slug]: parsePreorderOrderIds(settings) },
   );
 
   // Если ни настроек, ни товаров — страница не существует

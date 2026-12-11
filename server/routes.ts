@@ -19,6 +19,7 @@ import { ONEC_FILE_PART_LIMIT, accumulateOneCFilePart, collectOneCFile, collectP
 import { createCdekWaybillForOrder, recreateCdekWaybillForOrder } from "./lib/cdek-waybill";
 import { queuePreorderStatusEmail } from "./lib/preorder-email-buffer";
 import { resolveItemPrice } from "./lib/pricing";
+import { parsePreorderOrderIds, sortPreorderProducts } from "@shared/preorder-order";
 import { buildVkFeedPictureUrls, filterExistingVkImages, getOrCreateVkJpeg, vkPictureUrl } from "./lib/vk-image";
 import { publishVkFeedToStorage } from "./vk-feed-mirror";
 import { computePromoEligibleSubtotal, computePromoDiscount, isItemDiscounted, normalizePromoCategories, selectPromoEligibleItems } from "./lib/checkout";
@@ -12797,7 +12798,10 @@ ${faqSection}
         allSlugs.map(async (slug) => {
           const settings = await storage.getPageSettings(`concept_campaign_${slug}`);
           const hero = settings?.hero || {};
-          const groupProducts = products.filter((p: any) => p.preorderGroup === slug);
+          const groupProducts = sortPreorderProducts(
+            products.filter((p: any) => p.preorderGroup === slug),
+            { [slug]: parsePreorderOrderIds(settings) },
+          );
           const activeCount = groupProducts.filter(
             (p: any) => (p.preorderStatus || "collecting") === "collecting"
           ).length;
@@ -12807,6 +12811,7 @@ ${faqSection}
             subtitle: hero.subtitle || "",
             coverImage: hero.coverImage || hero.heroImage || groupProducts[0]?.images?.[0] || groupProducts[0]?.imageUrl || "",
             badgeImage: hero.badgeImage || "",
+            productOrder: groupProducts.map((p: any) => String(p.id)),
             productCount: groupProducts.length,
             activeProductCount: activeCount,
             visible: hero.visible !== false,
@@ -12843,7 +12848,10 @@ ${faqSection}
         allSlugs.map(async (slug) => {
           const settings = await storage.getPageSettings(`concept_campaign_${slug}`);
           const hero = settings?.hero || {};
-          const groupProducts = products.filter((p: any) => p.preorderGroup === slug);
+          const groupProducts = sortPreorderProducts(
+            products.filter((p: any) => p.preorderGroup === slug),
+            { [slug]: parsePreorderOrderIds(settings) },
+          );
           return {
             slug,
             title: hero.title || slug,
@@ -12857,6 +12865,11 @@ ${faqSection}
             description: hero.description || "",
             seoTitle: hero.seoTitle || "",
             seoDescription: hero.seoDescription || "",
+            products: groupProducts.map((p: any) => ({
+              id: String(p.id),
+              name: p.name,
+              imageUrl: (p.images && p.images[0]) || p.imageUrl || p.thumbnailUrl || "",
+            })),
             productCount: groupProducts.length,
             activeProductCount: groupProducts.filter(
               (p: any) => (p.preorderStatus || "collecting") === "collecting"
@@ -12959,6 +12972,49 @@ ${faqSection}
       res.json({ success: true });
     } catch (err: any) {
       logError("[Preorder] Delete campaign error:", err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Порядок товаров внутри коллаборации: стрелки в админке (вкладка «Коллаборации»).
+  // Хранится в page_settings(`concept_campaign_<slug>`) → section product_order.
+  app.post("/api/admin/preorder/campaigns/:slug/products/order", async (req, res) => {
+    const expectedKey = getAdminKey();
+    const apiKey = req.headers["x-api-key"];
+    if (apiKey !== expectedKey) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      const { slug } = req.params;
+      const ids: string[] = Array.isArray(req.body?.ids)
+        ? req.body.ids.map((id: unknown) => String(id))
+        : [];
+
+      const products = await storage.getPreorderProducts();
+      const groupIds = products
+        .filter((p: any) => p.preorderGroup === slug)
+        .map((p: any) => String(p.id));
+
+      if (ids.length === 0 || ids.length !== groupIds.length || new Set(ids).size !== ids.length) {
+        return res.status(400).json({ error: "Передайте все товары этой коллаборации без повторов" });
+      }
+      const allowed = new Set(groupIds);
+      if (!ids.every((id) => allowed.has(id))) {
+        return res.status(400).json({ error: "В списке есть товар из другой коллаборации" });
+      }
+
+      const pageName = `concept_campaign_${slug}`;
+      const existing = await storage.getPageSettings(pageName);
+      await storage.setPageSectionSettings(pageName, "product_order", {
+        ...(existing?.product_order || {}),
+        ids,
+      });
+      // Прогреваем кэш сразу: его читает bot-ssr (иначе порядок для роботов
+      // откатится на «id по убыванию» до следующего запроса админки).
+      await storage.getPageSettings(pageName);
+
+      res.json({ success: true, ids });
+    } catch (err: any) {
+      logError("[Preorder] Save product order error:", err.message);
       res.status(500).json({ error: err.message });
     }
   });
